@@ -131,6 +131,8 @@ export type AppSettings = {
   session_affinity_enabled: Record<string, boolean>
   provider_quota_query_preset_codes: Record<string, string>
   provider_quota_query_presets: ProviderQuotaQueryPresetGroups
+  // 「打开终端」使用的终端程序 ID，空字符串表示当前平台默认终端
+  preferred_terminal: string
   provider_quota_auto_disable_enabled: boolean
   provider_quota_recovery_interval_seconds: number
   provider_quota_recovery_notify_enabled: boolean
@@ -208,6 +210,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   session_affinity_enabled: {},
   provider_quota_query_preset_codes: {},
   provider_quota_query_presets: {},
+  preferred_terminal: '',
   provider_quota_auto_disable_enabled: false,
   provider_quota_recovery_interval_seconds: DEFAULT_PROVIDER_QUOTA_RECOVERY_INTERVAL_SECONDS,
   provider_quota_recovery_notify_enabled: false,
@@ -224,6 +227,7 @@ type AppSettingsResponse = Partial<AppSettings> & {
   session_affinity_enabled?: unknown
   provider_quota_query_preset_codes?: unknown
   provider_quota_query_presets?: unknown
+  preferred_terminal?: unknown
 }
 
 type SerializedBudgetQuotaAdjustments = {
@@ -400,6 +404,7 @@ const normalizeAppSettingsResponse = (value: unknown): AppSettings => {
       data?.provider_quota_query_presets,
       normalizedProviderQuotaQueryPresetCodes,
     ),
+    preferred_terminal: typeof data?.preferred_terminal === 'string' ? data.preferred_terminal.trim() : '',
   }
 }
 

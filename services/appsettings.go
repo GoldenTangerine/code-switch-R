@@ -122,6 +122,8 @@ type AppSettings struct {
 	QuotaRecoveryNotifyEnabled       bool                                     `json:"provider_quota_recovery_notify_enabled"`
 	CaptureRequestLogPayload         bool                                     `json:"capture_request_log_payload"`
 	SanitizeRequestLogPayload        bool                                     `json:"sanitize_request_log_payload"`
+	// PreferredTerminal 为「打开终端」使用的终端程序 ID，空值表示使用当前平台默认终端。
+	PreferredTerminal string `json:"preferred_terminal,omitempty"`
 }
 
 type ProviderQuotaQueryPresetEntry struct {

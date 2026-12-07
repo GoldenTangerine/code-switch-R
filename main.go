@@ -324,6 +324,7 @@ func main() {
 	providerRelayStateService := services.NewProviderRelayStateService(providerRelay)
 	claudeSettings := services.NewClaudeSettingsService(providerRelay.Addr(), appSettings)
 	codexSettings := services.NewCodexSettingsService(providerRelay.Addr())
+	terminalLaunchService := services.NewTerminalLaunchService(appSettings, providerService, providerRelay.Addr())
 	grokSettings := services.NewGrokSettingsService(providerRelay.Addr())
 	// Grok 首次接入：检测 ~/.grok/config.toml 的自定义模型配置并导入（不修改原生文件）
 	if _, err := grokSettings.ImportFromLive(); err != nil {
@@ -525,6 +526,7 @@ func main() {
 			application.NewService(cliConfigService),
 			application.NewService(logService),
 			application.NewService(appSettings),
+			application.NewService(terminalLaunchService),
 			application.NewService(modelPricingService),
 			application.NewService(claudeModelRoutingService),
 			application.NewService(providerQuotaQueryService),
@@ -564,6 +566,8 @@ func main() {
 	notificationService.SetApp(app)
 	// WebDAV 同步进度事件
 	webdavSyncService.SetApp(app)
+	// 终端启动服务的 App 引用，用于弹出工作目录选择框
+	terminalLaunchService.SetApp(app)
 
 	mainWindowLifecycle := newMainWindowLifecycleState[application.Window](
 		func(delay time.Duration, callback func()) mainWindowDestroyTimer {

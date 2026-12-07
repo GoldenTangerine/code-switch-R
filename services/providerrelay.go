@@ -4214,6 +4214,8 @@ func (prs *ProviderRelayService) registerRoutes(router gin.IRouter) {
 	})
 
 	router.POST("/v1/messages", prs.proxyHandler("claude", "/v1/messages"))
+	// 固定供应商端点：从「打开终端」启动的 Claude Code 通过该地址只使用指定供应商
+	router.POST("/pin/claude/:providerRef/v1/messages", prs.pinnedClaudeProxyHandler())
 	router.POST("/responses", prs.proxyHandler("codex", "/responses"))
 
 	// /v1/models 端点（OpenAI-compatible API）
@@ -4243,6 +4245,34 @@ func isLoopbackClientIP(raw string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// pinnedProviderRefContextKey 保存固定供应商标识，proxyHandler 据此只保留该供应商。
+const pinnedProviderRefContextKey = "codeswitch_pinned_provider_ref"
+
+// pinnedClaudeProxyHandler 处理 /pin/claude/:providerRef/v1/messages，复用 Claude 代理主流程。
+func (prs *ProviderRelayService) pinnedClaudeProxyHandler() gin.HandlerFunc {
+	handler := prs.proxyHandler("claude", "/v1/messages")
+	return func(c *gin.Context) {
+		ref := strings.TrimSpace(c.Param("providerRef"))
+		if ref == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "providerRef is required"})
+			return
+		}
+		c.Set(pinnedProviderRefContextKey, ref)
+		handler(c)
+	}
+}
+
+// filterPinnedProviderByRef 只保留供应商标识与 ref 相同的项，结果可能为空。
+func filterPinnedProviderByRef(providers []Provider, ref string) []Provider {
+	filtered := make([]Provider, 0, 1)
+	for _, provider := range providers {
+		if providerRefFromProvider(provider) == ref {
+			filtered = append(filtered, provider)
+		}
+	}
+	return filtered
+}
+
 func (prs *ProviderRelayService) proxyHandler(kind string, endpoint string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var bodyBytes []byte
@@ -4270,7 +4300,12 @@ func (prs *ProviderRelayService) proxyHandler(kind string, endpoint string) gin.
 			return
 		}
 		providers = filterRuntimeProviders(kind, providers)
-		claudeModelRoutingEnabled := kind == "claude" && prs.claudeModelRouting != nil && prs.claudeModelRouting.routingEnabled()
+		// 固定供应商请求只使用指定供应商，不参与模型路由，也不降级到其他供应商
+		pinnedRef := c.GetString(pinnedProviderRefContextKey)
+		if pinnedRef != "" {
+			providers = filterPinnedProviderByRef(providers, pinnedRef)
+		}
+		claudeModelRoutingEnabled := pinnedRef == "" && kind == "claude" && prs.claudeModelRouting != nil && prs.claudeModelRouting.routingEnabled()
 		if claudeModelRoutingEnabled {
 			providers = prs.claudeModelRouting.ResolveProviders(requestedModel, providers)
 		}
@@ -4327,6 +4362,13 @@ func (prs *ProviderRelayService) proxyHandler(kind string, endpoint string) gin.
 		}
 
 		if len(active) == 0 {
+			if pinnedRef != "" {
+				// 固定供应商不降级，直接说明原因（停用、拉黑或配置不完整）
+				c.JSON(http.StatusServiceUnavailable, gin.H{
+					"error": fmt.Sprintf("固定的供应商（%s）当前不可用：可能已停用、被拉黑或配置不完整", pinnedRef),
+				})
+				return
+			}
 			if requestedModel != "" {
 				c.JSON(http.StatusNotFound, gin.H{
 					"error": fmt.Sprintf("没有可用的 provider 支持模型 '%s'（已跳过 %d 个不兼容的 provider）", requestedModel, skippedCount),

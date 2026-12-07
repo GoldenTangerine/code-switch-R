@@ -846,6 +846,11 @@
         "seriesName": "Cumulative Cost",
         "singleCost": "Single request cost"
       },
+      "providerTerminal": {
+        "buttonTooltip": "Open terminal with this provider",
+        "buttonAriaLabel": "Open terminal with {name}",
+        "opened": "Terminal launched with {name}"
+      },
       "providerDataOverview": {
         "buttonTooltip": "View provider data overview",
         "buttonAriaLabel": "View the provider data overview for {name}",
@@ -1945,6 +1950,16 @@
         "modelPricing": "Model pricing",
         "modelPricingHint": "Used for cost stats; supports custom input/output/cache rates",
         "autoStart": "Launch at login",
+        "preferredTerminal": "Terminal for opening sessions",
+        "terminalPrograms": {
+          "terminal": "Terminal.app",
+          "iterm2": "iTerm2",
+          "ghostty": "Ghostty",
+          "wt": "Windows Terminal",
+          "cmd": "Command Prompt (CMD)",
+          "powershell": "PowerShell",
+          "gitbash": "Git Bash"
+        },
         "mainWindowDestroyDelay": "Main window release delay",
         "mainWindowDestroyDelayHint": "Use 0 for immediate release, up to 300 seconds",
         "switchNotify": "Switch Notification",

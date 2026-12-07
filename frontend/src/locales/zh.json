@@ -847,6 +847,11 @@
         "seriesName": "累计消费金额",
         "singleCost": "单次消费"
       },
+      "providerTerminal": {
+        "buttonTooltip": "在该供应商下打开终端",
+        "buttonAriaLabel": "在 {name} 下打开终端",
+        "opened": "已在终端中启动 {name}"
+      },
       "providerDataOverview": {
         "buttonTooltip": "查看供应商数据概览",
         "buttonAriaLabel": "查看 {name} 的供应商数据概览",
@@ -1944,6 +1949,16 @@
         "modelPricing": "模型价格",
         "modelPricingHint": "用于消费统计，支持自定义 input/output/cache 单价",
         "autoStart": "开机自启动",
+        "preferredTerminal": "打开终端使用的程序",
+        "terminalPrograms": {
+          "terminal": "Terminal.app",
+          "iterm2": "iTerm2",
+          "ghostty": "Ghostty",
+          "wt": "Windows Terminal",
+          "cmd": "命令提示符（CMD）",
+          "powershell": "PowerShell",
+          "gitbash": "Git Bash"
+        },
         "mainWindowDestroyDelay": "主窗口释放延迟",
         "mainWindowDestroyDelayHint": "0 表示立即释放，最长 300 秒",
         "switchNotify": "切换通知",

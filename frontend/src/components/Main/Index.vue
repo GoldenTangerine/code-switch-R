@@ -88,6 +88,7 @@
           @configure="configure"
           @open-provider-data="openProviderDataOverview"
           @open-model-list="openModelList"
+          @open-terminal="openProviderTerminal"
           @open-provider-logs="openProviderLogs"
           @mark-provider-logs-read="markProviderLogsReadFromCard"
           @open-provider-cost-trend="openProviderCostTrend"
@@ -259,6 +260,7 @@ import { useProviderCards } from './composables/useProviderCards'
 import { useProviderForm } from './composables/useProviderForm'
 import { useProviderQuotas } from './composables/useProviderQuotas'
 import { useProviderStats } from './composables/useProviderStats'
+import { useProviderTerminal } from './composables/useProviderTerminal'
 import { useUpdatePolling } from './composables/useUpdatePolling'
 import { blacklistStatusKeyFromCard, cardProviderRef, normalizeProviderRef } from './adapters/providerCardMappers'
 import {
@@ -534,6 +536,9 @@ const {
   moveCardToStatusGroup,
   appendCardToGroup,
 })
+
+// 供应商卡片「打开终端」：选择目录后以该供应商启动 Claude Code 终端
+const { openProviderTerminal } = useProviderTerminal({ t, showToast })
 
 type ProviderQuotaStateChangedEvent = {
   data?: ProviderQuotaStateChange & { platform: string }

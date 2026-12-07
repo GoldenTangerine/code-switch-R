@@ -58,6 +58,7 @@ import { getBlacklistSettings, updateBlacklistSettingsWithHealthThreshold, getHe
 import { fetchConfigImportStatus, importFromPath, type ConfigImportStatus } from '../../services/configImport'
 import { fetchWebDAVConfig, previewWebDAVContent, saveWebDAVConfig, testWebDAVConfig, syncToWebDAV, loadFromWebDAV, type WebDAVSyncConfig } from '../../services/webdavSync'
 import { hasCodexUnifiedHistoryBackup, restoreCodexUnifiedHistory } from '../../services/claudeSettings'
+import { getPreferredTerminal, getTerminalOptions, setPreferredTerminal } from '../../services/terminalLaunch'
 import { fetchCostSince, fetchFiveHourQuotaStatus } from '../../services/logs'
 import { useI18n } from 'vue-i18n'
 import { extractErrorMessage } from '../../utils/error'
@@ -349,6 +350,36 @@ const budgetQuotaUsageLoading = ref(false)
 const budgetQuotaUsageLoadingCodex = ref(false)
 const settingsLoading = ref(true)
 const saveBusy = ref(false)
+
+// 「打开终端」使用的终端程序：选项随平台变化，不支持的平台（如 Linux）不展示该设置
+const terminalOptions = ref<string[]>([])
+const preferredTerminal = ref('')
+const terminalSaving = ref(false)
+
+const loadTerminalSettings = async () => {
+  try {
+    const [options, current] = await Promise.all([getTerminalOptions(), getPreferredTerminal()])
+    terminalOptions.value = options ?? []
+    preferredTerminal.value = current ?? ''
+  } catch (error) {
+    console.error('failed to load terminal settings', error)
+  }
+}
+
+const saveTerminalSelection = async () => {
+  terminalSaving.value = true
+  try {
+    await setPreferredTerminal(preferredTerminal.value)
+  } catch (error) {
+    showToast(extractErrorMessage(error), 'error')
+    // 保存失败时回读后端生效值，保证界面与实际设置一致
+    await loadTerminalSettings()
+  } finally {
+    terminalSaving.value = false
+  }
+}
+
+void loadTerminalSettings()
 let saveQueued = false
 let persistTimer: number | undefined
 let persistIdleWaiters: Array<() => void> = []
@@ -1452,6 +1483,7 @@ const persistAppSettingsNow = async () => {
       session_affinity_enabled: latestSettings?.session_affinity_enabled ?? {},
       provider_quota_query_preset_codes: latestSettings?.provider_quota_query_preset_codes ?? {},
       provider_quota_query_presets: latestSettings?.provider_quota_query_presets ?? {},
+      preferred_terminal: latestSettings?.preferred_terminal ?? '',
       capture_request_log_payload: captureRequestLogPayloadEnabled.value,
       sanitize_request_log_payload: sanitizeRequestLogPayloadEnabled.value,
     }
@@ -2082,6 +2114,17 @@ useGeneralPageData({
               </div>
               <span class="hint-text">{{ $t('components.general.label.homeProviderTabsHint') }}</span>
             </div>
+          </ListItem>
+          <ListItem v-if="terminalOptions.length > 0" :label="$t('components.general.label.preferredTerminal')">
+            <select
+              v-model="preferredTerminal"
+              :disabled="settingsLoading || saveBusy || terminalSaving"
+              class="mac-select"
+              @change="saveTerminalSelection">
+              <option v-for="option in terminalOptions" :key="option" :value="option">
+                {{ $t(`components.general.label.terminalPrograms.${option}`) }}
+              </option>
+            </select>
           </ListItem>
           <ListItem :label="$t('components.general.label.autoStart')">
             <label class="mac-switch">

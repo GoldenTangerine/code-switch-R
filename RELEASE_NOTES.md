@@ -8,6 +8,16 @@
 @FilePath: RELEASE_NOTES.md
 -->
 
+# Code Switch v2.12.6
+
+- Claude 分组的非官方供应商卡片新增「打开终端」按钮。选择工作目录后，在该目录的终端中启动 Claude Code，并固定使用这张卡片对应的供应商。
+- 固定供应商不可用（已停用、已拉黑或请求失败）时直接返回错误，不会切换到其他供应商。
+- 终端中的 Claude Code 经本地代理访问供应商，真实 API Key 不会写入终端环境或启动脚本。启动脚本保存在 `~/.code-switch/terminal`，不含密钥。
+- 设置页新增终端程序选项：macOS 可选 Terminal、iTerm2、Ghostty；Windows 可选 Windows Terminal、cmd、PowerShell、Git Bash。
+- 「打开终端」选择目录时，系统选择框会以上次使用的目录作为起始位置。
+- iTerm2 启动需要 macOS 自动化授权。如果启动无反应，请到「系统设置 → 隐私与安全性 → 自动化」中允许 Code Switch 控制 iTerm。
+- Ghostty 与 Windows 下的各终端为首次发布，尚未在所有环境中验证，遇到问题请反馈。
+
 # Code Switch v2.12.5
 
 - 供应商额度查询同时返回已用量和总量时（如 NewAPI），首页改为显示「已用 / 总量」进度条，悬停可查看已用、总量、剩余与更新时间；托盘同步显示为进度条。之前这类额度只显示剩余余额。

@@ -45,6 +45,7 @@ import * as SettingsService from "./settingsservice.js";
 import * as SkillService from "./skillservice.js";
 import * as SpeedTestService from "./speedtestservice.js";
 import * as SuiStore from "./suistore.js";
+import * as TerminalLaunchService from "./terminallaunchservice.js";
 import * as TraySnapshotService from "./traysnapshotservice.js";
 import * as UpdateService from "./updateservice.js";
 import * as WebDAVSyncService from "./webdavsyncservice.js";
@@ -85,6 +86,7 @@ export {
     SkillService,
     SpeedTestService,
     SuiStore,
+    TerminalLaunchService,
     TraySnapshotService,
     UpdateService,
     WebDAVSyncService,

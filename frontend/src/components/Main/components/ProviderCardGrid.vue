@@ -32,6 +32,7 @@
       @configure="$emit('configure', viewModel.card)"
       @open-provider-data="$emit('open-provider-data', viewModel.card)"
       @open-model-list="$emit('open-model-list', viewModel.card)"
+      @open-terminal="$emit('open-terminal', viewModel.card)"
       @open-provider-logs="$emit('open-provider-logs', viewModel.card)"
       @mark-provider-logs-read="$emit('mark-provider-logs-read', viewModel.card)"
       @open-provider-cost-trend="$emit('open-provider-cost-trend', viewModel.card)"
@@ -84,6 +85,7 @@ const emit = defineEmits<{
   configure: [card: AutomationCard]
   'open-provider-data': [card: AutomationCard]
   'open-model-list': [card: AutomationCard]
+  'open-terminal': [card: AutomationCard]
   'open-provider-logs': [card: AutomationCard]
   'mark-provider-logs-read': [card: AutomationCard]
   'open-provider-cost-trend': [card: AutomationCard]

@@ -1064,6 +1064,36 @@
         </button>
 
         <button
+          v-if="activeTab === 'claude' && viewModel.card.category !== 'official'"
+          class="ghost-icon provider-terminal-btn"
+          :data-tooltip="t('components.main.providerTerminal.buttonTooltip')"
+          :aria-label="t('components.main.providerTerminal.buttonAriaLabel', { name: viewModel.card.name })"
+          type="button"
+          @click="$emit('open-terminal')"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect
+              x="3.5"
+              y="4.5"
+              width="17"
+              height="15"
+              rx="2"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <path
+              d="M7.5 9.5l2.5 2.25-2.5 2.25M12.5 14.5h4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+
+        <button
           v-if="activeTab !== 'others' && activeTab !== 'opencode'"
           :class="['ghost-icon', 'provider-log-btn', { 'ghost-icon-alert': hasUnreadErrorLogs }]"
           :data-tooltip="providerLogsButtonTooltip"
@@ -1193,6 +1223,7 @@ const emit = defineEmits<{
   configure: []
   'open-provider-data': []
   'open-model-list': []
+  'open-terminal': []
   'open-provider-logs': []
   'mark-provider-logs-read': []
   'open-provider-cost-trend': []

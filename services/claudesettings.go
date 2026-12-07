@@ -574,7 +574,12 @@ func (css *ClaudeSettingsService) paths() (settingsPath string, backupPath strin
 }
 
 func (css *ClaudeSettingsService) baseURL() string {
-	addr := strings.TrimSpace(css.relayAddr)
+	return relayBaseURLFromAddr(css.relayAddr)
+}
+
+// relayBaseURLFromAddr 将代理监听地址转换为客户端可访问的基础地址（如 :18100 → http://127.0.0.1:18100）。
+func relayBaseURLFromAddr(relayAddr string) string {
+	addr := strings.TrimSpace(relayAddr)
 	if addr == "" {
 		addr = ":18100"
 	}

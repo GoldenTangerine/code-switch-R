@@ -84,12 +84,13 @@ const renderCard = async (
   props: Partial<{
     activeProxyState: boolean
     forcedPrioritySaving: boolean
+    activeTab: 'claude' | 'codex'
   }> = {},
 ) => {
   const app = createSSRApp({
     render: () => h(ProviderCard, {
       viewModel,
-      activeTab: 'claude',
+      activeTab: props.activeTab ?? 'claude',
       activeProxyState: props.activeProxyState ?? false,
       forcedPrioritySaving: props.forcedPrioritySaving ?? false,
       resolvedTheme: 'light',
@@ -111,6 +112,21 @@ describe('ProviderCard display states', () => {
     expect(providerCardStyleSource).toContain(
       '.automation-card.theme-dark.is-disabled:not(.is-quota-auto-disabled):hover:not(.drag-over):not(.is-highlighted)',
     )
+  })
+
+  it('shows the terminal entry only for non-official Claude providers', async () => {
+    const claudeHtml = await renderCard(baseViewModel())
+    const officialHtml = await renderCard(baseViewModel({
+      card: {
+        ...card,
+        category: 'official',
+      },
+    }))
+    const codexHtml = await renderCard(baseViewModel(), { activeTab: 'codex' })
+
+    expect(claudeHtml).toContain('provider-terminal-btn')
+    expect(officialHtml).not.toContain('provider-terminal-btn')
+    expect(codexHtml).not.toContain('provider-terminal-btn')
   })
 
   it('renders mutually exclusive enabled and disabled card classes', async () => {
