@@ -572,6 +572,47 @@
                   <span class="quota-usage-percent">{{ quotaUsagePercent(item) }}</span>
                   <span v-if="quotaCountdownText(item)" class="quota-countdown">{{ quotaCountdownText(item) }}</span>
                 </span>
+                <span
+                  v-if="hasRemoteProgressQuotaItems"
+                  class="card-balance-quota-panel__meta card-quota-progress-meta"
+                >
+                  <span class="card-balance-quota-panel__updated">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M12 7.25v5.15l3.1 1.85M20 12a8 8 0 11-2.34-5.66"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                    {{ remoteProgressQuotaUpdatedAtLabel }}
+                  </span>
+                  <button
+                    class="card-balance-quota-panel__refresh"
+                    type="button"
+                    :disabled="viewModel.quotaRefreshing"
+                    :title="t('components.main.providers.quotaRefresh')"
+                    :aria-label="t('components.main.providers.quotaRefreshAriaLabel', { name: viewModel.card.name })"
+                    @click.stop="$emit('refresh-provider-quota')"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                      :class="{ 'is-spinning': viewModel.quotaRefreshing }"
+                    >
+                      <path
+                        d="M20 12a8 8 0 10-2.34 5.66M20 12v5m0-5h-5"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </span>
               </div>
             </div>
           </template>
@@ -798,6 +839,47 @@
                 </span>
                 <span class="quota-usage-percent">{{ quotaUsagePercent(item) }}</span>
                 <span v-if="quotaCountdownText(item)" class="quota-countdown">{{ quotaCountdownText(item) }}</span>
+              </span>
+              <span
+                v-if="hasRemoteProgressQuotaItems"
+                class="card-balance-quota-panel__meta card-quota-progress-meta"
+              >
+                <span class="card-balance-quota-panel__updated">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M12 7.25v5.15l3.1 1.85M20 12a8 8 0 11-2.34-5.66"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  {{ remoteProgressQuotaUpdatedAtLabel }}
+                </span>
+                <button
+                  class="card-balance-quota-panel__refresh"
+                  type="button"
+                  :disabled="viewModel.quotaRefreshing"
+                  :title="t('components.main.providers.quotaRefresh')"
+                  :aria-label="t('components.main.providers.quotaRefreshAriaLabel', { name: viewModel.card.name })"
+                  @click.stop="$emit('refresh-provider-quota')"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    :class="{ 'is-spinning': viewModel.quotaRefreshing }"
+                  >
+                    <path
+                      d="M20 12a8 8 0 10-2.34 5.66M20 12v5m0-5h-5"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
               </span>
             </div>
           </div>
@@ -1642,6 +1724,17 @@ const balanceQuotaUpdatedAtLabel = computed(() => formatProviderQuotaRelativeUpd
   t,
 ))
 
+// 带远程获取时间的进度条额度项（如 NewAPI 由余额改为进度条后）同样需要更新时间与手动刷新入口
+const hasRemoteProgressQuotaItems = computed(() => (
+  progressQuotaItems.value.some((item) => Number.isFinite(item.queriedAt))
+))
+
+const remoteProgressQuotaUpdatedAtLabel = computed(() => formatProviderQuotaRelativeUpdatedAt(
+  progressQuotaItems.value.find((item) => Number.isFinite(item.queriedAt))?.queriedAt,
+  balanceQuotaNow.value,
+  t,
+))
+
 const errorQuotaUpdatedAt = computed(() => (
   errorQuotaItems.value.find((item) => Number.isFinite(item.queriedAt))?.queriedAt
 ))
@@ -1696,7 +1789,15 @@ const quotaTooltip = (item: ProviderQuotaDisplayItem) => {
     ? t('components.main.providers.quotaTooltipNoReset', { label: item.label, used, total })
     : item.nextReset && item.countdownLabel
       ? t('components.main.providers.quotaTooltip', { label: item.label, used, total, countdown: item.countdownLabel })
-      : t('components.main.providers.quotaTooltipNoCountdown', { label: item.label, used, total })
+      // 远程货币额度（如 NewAPI）没有重置倒计时，提示里补上剩余额度，与原余额卡片信息保持一致
+      : Number.isFinite(item.queriedAt) && item.valueMode !== 'count' && item.total > 0
+        ? t('components.main.providers.quotaTooltipWithRemaining', {
+          label: item.label,
+          used,
+          total,
+          remaining: formatQuotaValue(item, getProviderQuotaRemainingValue(item)),
+        })
+        : t('components.main.providers.quotaTooltipNoCountdown', { label: item.label, used, total })
   // 被动采样以采样时间为准，其余以查询时间为准；读 balanceQuotaNow 让提示随计时器刷新
   const fetchedAt = item.sampledAt ?? item.queriedAt
   const fetchedAtLabel = Number.isFinite(fetchedAt)

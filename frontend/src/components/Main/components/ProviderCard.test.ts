@@ -400,6 +400,48 @@ describe('ProviderCard display states', () => {
     expect(html).toContain('aria-valuetext="25%"')
   })
 
+  it('keeps the refresh entry and remaining amount for remote used/total quotas', async () => {
+    const queriedAt = Date.now()
+    const usedTotalHtml = await renderCard(baseViewModel({
+      quotaDisplay: [{
+        key: 'default',
+        label: 'default',
+        used: 23.01,
+        total: 60,
+        progressRatio: 23.01 / 60,
+        countdownLabel: '',
+        nextReset: null,
+        queriedAt,
+        valueMode: 'currency',
+        unit: 'USD',
+      }],
+    }))
+
+    expect(usedTotalHtml).toContain('role="progressbar"')
+    expect(usedTotalHtml).toContain('card-quota-progress-meta')
+    expect(usedTotalHtml).toContain('card-balance-quota-panel__refresh')
+    expect(usedTotalHtml).toContain('剩余')
+
+    // 仅剩余额度的余额项仍走余额面板，不应出现进度条区域的刷新行
+    const balanceOnlyHtml = await renderCard(baseViewModel({
+      quotaDisplay: [{
+        key: 'balance',
+        label: 'Balance',
+        used: 0,
+        total: 40,
+        progressRatio: 0,
+        countdownLabel: '',
+        nextReset: null,
+        queriedAt,
+        valueMode: 'currency',
+        unit: 'USD',
+      }],
+    }))
+
+    expect(balanceOnlyHtml).toContain('card-balance-quota-panel__refresh')
+    expect(balanceOnlyHtml).not.toContain('card-quota-progress-meta')
+  })
+
   it('highlights active concurrency without marking it as full', async () => {
     const html = await renderCard(baseViewModel({
       concurrencyStatus: {

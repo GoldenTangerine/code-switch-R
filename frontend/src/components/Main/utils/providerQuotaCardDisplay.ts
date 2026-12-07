@@ -4,13 +4,26 @@ const isFiniteNumber = (value: unknown): value is number => (
   typeof value === 'number' && Number.isFinite(value)
 )
 
+/**
+ * 上游同时返回了已用量和总量（如 NewAPI 的 used/total）时，
+ * 货币额度应按“已用 / 总量”的进度条展示，而不是只显示剩余的余额卡片。
+ */
+export const hasProviderQuotaTrackedUsage = (
+  item: Pick<ProviderQuotaDisplayItem, 'total' | 'used' | 'unlimited'>,
+) => (
+  item.unlimited !== true
+  && isFiniteNumber(item.total) && item.total > 0
+  && isFiniteNumber(item.used) && item.used > 0
+)
+
 export const isProviderQuotaBalanceItem = (
-  item: Pick<ProviderQuotaDisplayItem, 'valueMode' | 'nextReset' | 'queriedAt' | 'invalidMessage' | 'total' | 'used'>,
+  item: Pick<ProviderQuotaDisplayItem, 'valueMode' | 'nextReset' | 'queriedAt' | 'invalidMessage' | 'total' | 'used' | 'unlimited'>,
 ) => (
   !isProviderQuotaErrorItem(item)
   && item.valueMode === 'currency'
   && item.nextReset === null
   && isFiniteNumber(item.queriedAt)
+  && !hasProviderQuotaTrackedUsage(item)
 )
 
 export const isProviderQuotaErrorItem = (

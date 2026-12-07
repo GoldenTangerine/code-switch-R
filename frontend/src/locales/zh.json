@@ -788,6 +788,7 @@
         "quotaTooltip": "{label}：已用 {used} / {total}，{countdown} 后刷新",
         "quotaTooltipNoReset": "{label}：已用 {used} / {total}，累计总额度不刷新",
         "quotaTooltipNoCountdown": "{label}：已用 {used} / {total}",
+        "quotaTooltipWithRemaining": "{label}：已用 {used} / {total}，剩余 {remaining}",
         "quotaInactive": "未激活",
         "quotaAutoDisabled": "额度用完",
         "quotaAutoDisabledHint": "额度已用完，已自动停用",

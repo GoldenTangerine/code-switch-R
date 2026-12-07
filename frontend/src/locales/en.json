@@ -787,6 +787,7 @@
         "quotaTooltip": "{label}: {used} / {total} used, resets in {countdown}",
         "quotaTooltipNoReset": "{label}: {used} / {total} used, never resets",
         "quotaTooltipNoCountdown": "{label}: {used} / {total} used",
+        "quotaTooltipWithRemaining": "{label}: {used} / {total} used, {remaining} remaining",
         "quotaInactive": "Inactive",
         "quotaAutoDisabled": "Quota exhausted",
         "quotaAutoDisabledHint": "Quota exhausted; provider automatically disabled",

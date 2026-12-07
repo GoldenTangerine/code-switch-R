@@ -5,6 +5,7 @@ import {
   getProviderQuotaBalanceTone,
   getProviderQuotaRemainingValue,
   getProviderQuotaVisibleNote,
+  hasProviderQuotaTrackedUsage,
   isProviderQuotaBalanceItem,
   isProviderQuotaErrorItem,
   isProviderQuotaRefreshErrored,
@@ -25,8 +26,9 @@ const createQuotaItem = (overrides: Partial<ProviderQuotaDisplayItem> = {}): Pro
 
 describe('providerQuotaCardDisplay', () => {
   it('treats remote currency quotas without reset time as balance cards', () => {
-    expect(isProviderQuotaBalanceItem(createQuotaItem())).toBe(true)
-    expect(isProviderQuotaErrorItem(createQuotaItem())).toBe(false)
+    // 仅返回剩余额度（used 为 0）的货币项仍走余额卡片
+    expect(isProviderQuotaBalanceItem(createQuotaItem({ used: 0 }))).toBe(true)
+    expect(isProviderQuotaErrorItem(createQuotaItem({ used: 0 }))).toBe(false)
     expect(isProviderQuotaBalanceItem(createQuotaItem({
       nextReset: new Date('2026-04-10T00:00:00.000Z'),
     }))).toBe(false)
@@ -46,6 +48,15 @@ describe('providerQuotaCardDisplay', () => {
       used: 0,
       invalidMessage: 'Query failed',
     }))).toBe(true)
+  })
+
+  it('shows currency quotas with tracked used/total as progress items', () => {
+    // NewAPI 等上游同时返回 used 与 total，应归入进度条而非余额卡片
+    expect(isProviderQuotaBalanceItem(createQuotaItem({ used: 23.01, total: 60 }))).toBe(false)
+    expect(hasProviderQuotaTrackedUsage({ used: 23.01, total: 60 })).toBe(true)
+    expect(hasProviderQuotaTrackedUsage({ used: 0, total: 60 })).toBe(false)
+    // 不限额项没有总量概念，即使数值非零也保持余额卡片
+    expect(isProviderQuotaBalanceItem(createQuotaItem({ used: 3, total: 10, unlimited: true }))).toBe(true)
   })
 
   it('calculates remaining value and tone from used/total data', () => {
