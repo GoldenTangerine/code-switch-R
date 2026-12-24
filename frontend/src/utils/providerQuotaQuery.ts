@@ -694,14 +694,17 @@ export function serializeProviderQuotaQueryType(
   return normalized === 'none' ? undefined : normalized
 }
 
+// 编辑和旧配置可以缺少间隔，写入 Wails 时必须保留明确的数值（含手动模式的 0）。
+type SavedProviderQuotaQueryConfig = ProviderQuotaQueryConfig & { autoQueryInterval: number }
+
 export function serializeProviderQuotaQueryConfig(
   value: unknown,
   fallbackQueryType?: unknown,
-): ProviderQuotaQueryConfig | undefined {
+): SavedProviderQuotaQueryConfig | undefined {
   const normalized = normalizeProviderQuotaQueryConfig(value, fallbackQueryType)
   if (!normalized) return undefined
 
-  const serialized: ProviderQuotaQueryConfig = {
+  const serialized: SavedProviderQuotaQueryConfig = {
     enabled: normalized.enabled,
     templateType: normalized.templateType,
     code: normalized.code?.trim() ? normalized.code : '',
@@ -747,7 +750,7 @@ export function serializeProviderQuotaQueryConfig(
 export function sanitizeProviderQuotaQueryConfigForSave(
   value: unknown,
   fallbackQueryType?: unknown,
-): ProviderQuotaQueryConfig | undefined {
+): SavedProviderQuotaQueryConfig | undefined {
   const sanitized = serializeProviderQuotaQueryConfig(value, fallbackQueryType)
   if (!sanitized) return undefined
 

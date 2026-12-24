@@ -148,6 +148,17 @@ describe('providerQuotaQuery utils', () => {
     })
   })
 
+  it.each([
+    [{}, 5],
+    [{ autoIntervalMinutes: 7 }, 7],
+    [{ autoQueryInterval: 0, autoIntervalMinutes: 7 }, 0],
+  ] as const)('persists a numeric interval for %j', (interval, expected) => {
+    const saved = sanitizeProviderQuotaQueryConfigForSave({ enabled: true, templateType: 'balance', ...interval })
+    if (!saved) throw new Error('Missing saved quota config')
+    const minutes: number = saved.autoQueryInterval
+    expect(minutes).toBe(expected)
+  })
+
   it('serializes config with trimming and token plan defaults', () => {
     expect(serializeProviderQuotaQueryConfig({
       enabled: true,

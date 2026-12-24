@@ -87,6 +87,7 @@ export class AppSettings {
     "provider_quota_query_preset_codes"?: { [_ in string]?: string };
     "provider_quota_query_presets"?: { [_ in string]?: ProviderQuotaQueryPresetGroup };
     "provider_quota_auto_disable_enabled": boolean;
+    "provider_quota_manual_only": boolean;
     "provider_quota_recovery_interval_seconds": number;
     "provider_quota_recovery_notify_enabled": boolean;
     "capture_request_log_payload": boolean;
@@ -255,6 +256,9 @@ export class AppSettings {
         }
         if (!("provider_quota_auto_disable_enabled" in $$source)) {
             this["provider_quota_auto_disable_enabled"] = false;
+        }
+        if (!("provider_quota_manual_only" in $$source)) {
+            this["provider_quota_manual_only"] = false;
         }
         if (!("provider_quota_recovery_interval_seconds" in $$source)) {
             this["provider_quota_recovery_interval_seconds"] = 0;
@@ -5360,6 +5364,13 @@ export class ProviderQuotaAutomationService {
 }
 
 export class ProviderQuotaQueryConfig {
+    "accessKeyId"?: string;
+    "secretAccessKey"?: string;
+    "teamOrganizationId"?: string;
+    "teamProjectId"?: string;
+    "fiveHourThreshold"?: number;
+    "weeklyThreshold"?: number;
+    "balanceThreshold"?: number;
     "enabled": boolean;
     "templateType"?: string;
     "code"?: string;
@@ -5369,13 +5380,16 @@ export class ProviderQuotaQueryConfig {
     "accessToken"?: string;
     "userId"?: string;
     "tokenPlanProvider"?: string;
-    "autoQueryInterval"?: number;
+    "autoQueryInterval": number;
     "autoIntervalMinutes"?: number;
 
     /** Creates a new ProviderQuotaQueryConfig instance. */
     constructor($$source: Partial<ProviderQuotaQueryConfig> = {}) {
         if (!("enabled" in $$source)) {
             this["enabled"] = false;
+        }
+        if (!("autoQueryInterval" in $$source)) {
+            this["autoQueryInterval"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -5391,6 +5405,7 @@ export class ProviderQuotaQueryConfig {
 }
 
 export class ProviderQuotaQueryItem {
+    "periodStart"?: string;
     "key": string;
     "label"?: string;
     "used": number;
@@ -6772,6 +6787,8 @@ export class TraySnapshotProvider {
 }
 
 export class TraySnapshotQuota {
+    "queriedAt"?: number;
+    "periodStart"?: string;
     "key": string;
     "label"?: string;
     "used": number;

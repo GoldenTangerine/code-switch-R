@@ -8,7 +8,9 @@
 @FilePath: RELEASE_NOTES.md
 -->
 
-# Code Switch v2.12.7
+# Code Switch v2.12.8
+
+修复 v2.12.7 打包时额度刷新间隔的类型错误。本版包含以下额度查询与自动保护更新。
 
 ### 余额和套餐查询
 
