@@ -7,7 +7,9 @@
  * @LastEditTime: 2026-11-06 16:35:58
  * @FilePath: frontend/src/utils/providerQuotaQuery.ts
  */
-export type ProviderQuotaTokenPlanProvider = 'glm' | 'kimi' | 'minimax' | 'claude_passive' | 'codex_passive'
+export type ProviderQuotaTokenPlanProvider =
+  | 'mimo' | 'zhipu_team' | 'volcengine' | 'zenmux' | 'opencode_go' | 'ollama_cloud' | 'command_code' | 'openkodo'
+  | 'glm' | 'kimi' | 'minimax' | 'claude_passive' | 'codex_passive'
 
 export type ProviderQuotaTemplateType =
   | 'balance'
@@ -24,11 +26,7 @@ export type ProviderQuotaQueryType =
   | 'general'
   | 'newapi'
   | 'sub2api'
-  | 'token_plan_glm'
-  | 'token_plan_kimi'
-  | 'token_plan_minimax'
-  | 'token_plan_claude_passive'
-  | 'token_plan_codex_passive'
+  | `token_plan_${ProviderQuotaTokenPlanProvider}`
 
 export type ProviderQuotaBalanceProvider =
   | 'deepseek'
@@ -36,6 +34,8 @@ export type ProviderQuotaBalanceProvider =
   | 'siliconflow'
   | 'openrouter'
   | 'novita'
+  | 'mimo'
+  | '88api'
 
 export interface ProviderQuotaQueryConfig {
   enabled: boolean
@@ -49,6 +49,13 @@ export interface ProviderQuotaQueryConfig {
   tokenPlanProvider?: ProviderQuotaTokenPlanProvider
   autoQueryInterval?: number
   autoIntervalMinutes?: number
+  accessKeyId?: string
+  secretAccessKey?: string
+  teamOrganizationId?: string
+  teamProjectId?: string
+  fiveHourThreshold?: number
+  weeklyThreshold?: number
+  balanceThreshold?: number
 }
 
 export type ProviderQuotaQuerySaveValidationIssue =
@@ -64,6 +71,14 @@ export const providerQuotaQueryTypes: ProviderQuotaQueryType[] = [
   'general',
   'newapi',
   'sub2api',
+  'token_plan_mimo',
+  'token_plan_zhipu_team',
+  'token_plan_volcengine',
+  'token_plan_zenmux',
+  'token_plan_opencode_go',
+  'token_plan_ollama_cloud',
+  'token_plan_command_code',
+  'token_plan_openkodo',
   'token_plan_glm',
   'token_plan_kimi',
   'token_plan_minimax',
@@ -87,6 +102,14 @@ export const providerQuotaQueryTypeLabelKeyMap: Record<ProviderQuotaQueryType, s
   general: 'components.main.form.options.providerQuotaQueryGeneral',
   newapi: 'components.main.form.options.providerQuotaQueryNewApi',
   sub2api: 'components.main.form.options.providerQuotaQuerySub2Api',
+  token_plan_mimo: 'quotaSetup.mimo',
+  token_plan_zhipu_team: 'quotaSetup.zhipu_team',
+  token_plan_volcengine: 'quotaSetup.volcengine',
+  token_plan_zenmux: 'quotaSetup.zenmux',
+  token_plan_opencode_go: 'quotaSetup.opencode_go',
+  token_plan_ollama_cloud: 'quotaSetup.ollama_cloud',
+  token_plan_command_code: 'quotaSetup.command_code',
+  token_plan_openkodo: 'quotaSetup.openkodo',
   token_plan_glm: 'components.main.form.options.providerQuotaQueryTokenPlanGLM',
   token_plan_kimi: 'components.main.form.options.providerQuotaQueryTokenPlanKimi',
   token_plan_minimax: 'components.main.form.options.providerQuotaQueryTokenPlanMiniMax',
@@ -106,6 +129,14 @@ export const providerQuotaTemplateLabelKeyMap: Record<ProviderQuotaTemplateType,
 export const providerQuotaTokenPlanProviderLabelKeyMap: Record<ProviderQuotaTokenPlanProvider, string> = {
   claude_passive: 'components.main.form.options.providerQuotaQueryTokenPlanClaudePassive',
   codex_passive: 'components.main.form.options.providerQuotaQueryTokenPlanCodexPassive',
+  mimo: 'quotaSetup.mimo',
+  zhipu_team: 'quotaSetup.zhipu_team',
+  volcengine: 'quotaSetup.volcengine',
+  zenmux: 'quotaSetup.zenmux',
+  opencode_go: 'quotaSetup.opencode_go',
+  ollama_cloud: 'quotaSetup.ollama_cloud',
+  command_code: 'quotaSetup.command_code',
+  openkodo: 'quotaSetup.openkodo',
   glm: 'components.main.form.options.providerQuotaQueryTokenPlanGLM',
   kimi: 'components.main.form.options.providerQuotaQueryTokenPlanKimi',
   minimax: 'components.main.form.options.providerQuotaQueryTokenPlanMiniMax',
@@ -115,18 +146,16 @@ export const providerQuotaTokenPlanProviderOptions: Array<{
   value: ProviderQuotaTokenPlanProvider
   matcher: RegExp
 }> = [
-  {
-    value: 'glm',
-    matcher: /bigmodel\.cn|api\.z\.ai/i,
-  },
-  {
-    value: 'kimi',
-    matcher: /api\.kimi\.com\/coding/i,
-  },
-  {
-    value: 'minimax',
-    matcher: /api\.minimaxi?\.com|api\.minimax\.io/i,
-  },
+  { value: 'glm', matcher: /(?:^|\.)(?:bigmodel\.cn|api\.z\.ai)\//i },
+  { value: 'kimi', matcher: /(?:^|\.)api\.kimi\.(?:com|ai)\/coding(?:\/|$)/i },
+  { value: 'minimax', matcher: /(?:^|\.)api\.(?:minimaxi?\.com|minimax\.(?:io|cn))\//i },
+  { value: 'mimo', matcher: /(?:^|\.)token-plan-cn\.xiaomimimo\.com\//i },
+  { value: 'volcengine', matcher: /(?:^|\.)volces\.com\/api\/(?:plan|coding)(?:\/|$)/i },
+  { value: 'zenmux', matcher: /(?:^|\.)zenmux\.ai\//i },
+  { value: 'opencode_go', matcher: /(?:^|\.)opencode\.ai\/(?:zen|inference)\/go(?:\/|$)/i },
+  { value: 'command_code', matcher: /(?:^|\.)api\.commandcode\.ai\/provider(?:\/|$)/i },
+  { value: 'ollama_cloud', matcher: /(?:^|\.)ollama\.com\//i },
+  { value: 'openkodo', matcher: /(?:^|\.)api\.openkodo\.(?:ai|dev)\//i },
 ]
 
 export function buildProviderQuotaPresetCode(templateType: ProviderQuotaTemplateType): string {
@@ -300,33 +329,43 @@ export const providerQuotaBalanceProviderOptions: Array<{
   {
     value: 'deepseek',
     label: 'DeepSeek',
-    matcher: /api\.deepseek\.com/i,
+    matcher: /(?:^|\.)api\.deepseek\.com$/i,
   },
   {
     value: 'stepfun',
     label: 'StepFun',
-    matcher: /api\.stepfun\.(ai|com)/i,
+    matcher: /(?:^|\.)api\.stepfun\.(ai|com)$/i,
   },
   {
     value: 'siliconflow',
     label: 'SiliconFlow',
-    matcher: /api\.siliconflow\.(cn|com)/i,
+    matcher: /(?:^|\.)api\.siliconflow\.(cn|com)$/i,
   },
   {
     value: 'openrouter',
     label: 'OpenRouter',
-    matcher: /openrouter\.ai/i,
+    matcher: /(?:^|\.)openrouter\.ai$/i,
   },
   {
     value: 'novita',
     label: 'Novita AI',
-    matcher: /api\.novita\.ai/i,
+    matcher: /(?:^|\.)api\.novita\.ai$/i,
   },
+  { value: 'mimo', label: 'Xiaomi MiMo', matcher: /(?:^|\.)api\.xiaomimimo\.com$/i },
+  { value: '88api', label: '88API', matcher: /(?:^|\.)88api\.(?:ai|net)$/i },
 ]
 
 const providerQuotaQueryTypeSet = new Set<ProviderQuotaQueryType>(providerQuotaQueryTypes)
 const providerQuotaTemplateTypeSet = new Set<ProviderQuotaTemplateType>(providerQuotaTemplateTypes)
 const providerQuotaTokenPlanProviderSet = new Set<ProviderQuotaTokenPlanProvider>([
+  'mimo',
+  'zhipu_team',
+  'volcengine',
+  'zenmux',
+  'opencode_go',
+  'ollama_cloud',
+  'command_code',
+  'openkodo',
   'glm',
   'kimi',
   'minimax',
@@ -369,6 +408,18 @@ export function formatPassiveQuotaEstimateNote(
 
 export function localizeProviderQuotaMessage(value: unknown, t: (key: string) => string): string {
   const message = String(value ?? '').trim()
+  if (message.includes('套餐与供应商地址不匹配')) return t('quotaSetup.mismatch')
+  if (message.includes('火山方舟认证失败')) return t('quotaSetup.volcAuth')
+  if (message.includes('MiMo 认证失败')) return t('quotaSetup.mimoAuth')
+  if (message.includes('MiMo 地区或风控限制')) return t('quotaSetup.mimoDenied')
+  if (message.includes('账户已暂停')) return t('quotaSetup.suspended')
+  if (message.includes('允许查询用户额度')) return t('quotaSetup.allow88')
+  if (/套餐已过期|plan expired/i.test(message)) return t('quotaSetup.expired')
+  if (/未开通套餐|没有套餐|no active plan/i.test(message)) return t('quotaSetup.noPlan')
+  if (/HTTP 401|认证失败/.test(message) && !message.includes('HTTP 403')) return t('quotaSetup.auth')
+  if (/HTTP 403|权限不足/.test(message)) return t('quotaSetup.denied')
+  if (/请求上游额度接口失败|网络异常|context deadline exceeded/.test(message)) return t('quotaSetup.network')
+  if (/余额字段|余额响应|套餐响应|无可用额度窗口/.test(message)) return t('quotaSetup.malformed')
   if (message === 'claude_passive_pending') {
     return t('components.main.providers.quotaClaudePassivePending')
   }
@@ -411,38 +462,12 @@ export function normalizeProviderQuotaTokenPlanProvider(value: unknown): Provide
 }
 
 export function queryTypeToTokenPlanProvider(queryType: unknown): ProviderQuotaTokenPlanProvider | undefined {
-  switch (normalizeProviderQuotaQueryType(queryType)) {
-    case 'token_plan_glm':
-      return 'glm'
-    case 'token_plan_kimi':
-      return 'kimi'
-    case 'token_plan_minimax':
-      return 'minimax'
-    case 'token_plan_claude_passive':
-      return 'claude_passive'
-    case 'token_plan_codex_passive':
-      return 'codex_passive'
-    default:
-      return undefined
-  }
+  const type = normalizeProviderQuotaQueryType(queryType)
+  return type.startsWith('token_plan_') ? normalizeProviderQuotaTokenPlanProvider(type.slice(11)) : undefined
 }
 
-export function tokenPlanProviderToQueryType(
-  provider: unknown,
-): Extract<ProviderQuotaQueryType, `token_plan_${string}`> {
-  switch (normalizeProviderQuotaTokenPlanProvider(provider)) {
-    case 'glm':
-      return 'token_plan_glm'
-    case 'minimax':
-      return 'token_plan_minimax'
-    case 'claude_passive':
-      return 'token_plan_claude_passive'
-    case 'codex_passive':
-      return 'token_plan_codex_passive'
-    case 'kimi':
-    default:
-      return 'token_plan_kimi'
-  }
+export function tokenPlanProviderToQueryType(provider: unknown): `token_plan_${ProviderQuotaTokenPlanProvider}` {
+  return `token_plan_${normalizeProviderQuotaTokenPlanProvider(provider) ?? 'kimi'}`
 }
 
 export function queryTypeToTemplateType(queryType: unknown): ProviderQuotaTemplateType | undefined {
@@ -458,14 +483,8 @@ export function queryTypeToTemplateType(queryType: unknown): ProviderQuotaTempla
       return 'newapi'
     case 'sub2api':
       return 'sub2api'
-    case 'token_plan_glm':
-    case 'token_plan_kimi':
-    case 'token_plan_minimax':
-    case 'token_plan_claude_passive':
-    case 'token_plan_codex_passive':
-      return 'token_plan'
     default:
-      return undefined
+      return normalized.startsWith('token_plan_') ? 'token_plan' : undefined
   }
 }
 
@@ -594,6 +613,11 @@ export function resolveProviderQuotaQueryType(
   }
 }
 
+function positiveThreshold(value: unknown, max = Number.MAX_SAFE_INTEGER): number | undefined {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 && n <= max ? n : undefined
+}
+
 export function normalizeProviderQuotaQueryConfig(
   value: unknown,
   fallbackQueryType?: unknown,
@@ -631,6 +655,13 @@ export function normalizeProviderQuotaQueryConfig(
       min: 2,
       max: 30,
     }),
+    accessKeyId: normalizeOptionalTrimmedString(objectValue.accessKeyId),
+    secretAccessKey: normalizeOptionalTrimmedString(objectValue.secretAccessKey),
+    teamOrganizationId: normalizeOptionalTrimmedString(objectValue.teamOrganizationId),
+    teamProjectId: normalizeOptionalTrimmedString(objectValue.teamProjectId),
+    fiveHourThreshold: positiveThreshold(objectValue.fiveHourThreshold, 100),
+    weeklyThreshold: positiveThreshold(objectValue.weeklyThreshold, 100),
+    balanceThreshold: positiveThreshold(objectValue.balanceThreshold),
     apiKey: normalizeOptionalTrimmedString(objectValue.apiKey),
     baseUrl: normalizeOptionalTrimmedString(objectValue.baseUrl),
     accessToken: normalizeOptionalTrimmedString(objectValue.accessToken),
@@ -689,12 +720,23 @@ export function serializeProviderQuotaQueryConfig(
     ),
   }
 
+  if (normalized.fiveHourThreshold) serialized.fiveHourThreshold = normalized.fiveHourThreshold
+  if (normalized.weeklyThreshold) serialized.weeklyThreshold = normalized.weeklyThreshold
+  if (normalized.balanceThreshold) serialized.balanceThreshold = normalized.balanceThreshold
   if (normalized.apiKey?.trim()) serialized.apiKey = normalized.apiKey.trim()
   if (normalized.baseUrl?.trim()) serialized.baseUrl = normalized.baseUrl.trim()
   if (normalized.accessToken?.trim()) serialized.accessToken = normalized.accessToken.trim()
   if (normalized.userId?.trim()) serialized.userId = normalized.userId.trim()
   if (normalized.templateType === 'token_plan') {
     serialized.tokenPlanProvider = normalized.tokenPlanProvider ?? 'kimi'
+    if (serialized.tokenPlanProvider === 'volcengine') {
+      serialized.accessKeyId = normalized.accessKeyId
+      serialized.secretAccessKey = normalized.secretAccessKey
+    }
+    if (serialized.tokenPlanProvider === 'zhipu_team') {
+      serialized.teamOrganizationId = normalized.teamOrganizationId
+      serialized.teamProjectId = normalized.teamProjectId
+    }
   }
 
   return hasMeaningfulProviderQuotaQueryConfig(serialized)
@@ -727,8 +769,10 @@ export function sanitizeProviderQuotaQueryConfigForSave(
       break
     case 'token_plan':
       sanitized.code = ''
-      delete sanitized.apiKey
-      delete sanitized.baseUrl
+      if (sanitized.tokenPlanProvider !== 'zenmux') {
+        delete sanitized.apiKey
+        delete sanitized.baseUrl
+      }
       delete sanitized.accessToken
       delete sanitized.userId
       sanitized.tokenPlanProvider = sanitized.tokenPlanProvider ?? 'kimi'
@@ -754,6 +798,14 @@ export function resetProviderQuotaQueryConfigFieldsOnTemplateSwitch(
 
   if (normalizeProviderQuotaTemplateType(value.templateType) !== templateType) {
     nextConfig.code = ''
+    delete nextConfig.accessKeyId
+    delete nextConfig.secretAccessKey
+    delete nextConfig.teamOrganizationId
+    delete nextConfig.teamProjectId
+    if (value.templateType === 'token_plan') {
+      nextConfig.apiKey = ''
+      nextConfig.baseUrl = ''
+    }
   }
 
   switch (templateType) {
@@ -808,6 +860,12 @@ export function hasProviderQuotaQueryMissingCredentials(
     ?? queryTypeToTemplateType(options.fallbackQueryType)
   const effectiveBaseURL = resolveEffectiveProviderQuotaBaseURL(normalized, options)
   const effectiveAPIKey = resolveEffectiveProviderQuotaAPIKey(normalized, options)
+  if (templateType === 'token_plan' && normalized.tokenPlanProvider === 'volcengine') {
+    return !effectiveBaseURL || !normalized.accessKeyId || !normalized.secretAccessKey
+  }
+  if (templateType === 'token_plan' && normalized.tokenPlanProvider === 'zhipu_team') {
+    return !effectiveAPIKey || !normalized.teamOrganizationId || !normalized.teamProjectId
+  }
 
   switch (templateType) {
     case 'balance':
@@ -864,16 +922,33 @@ export function hasProviderQuotaQueryType(value: unknown, fallbackQueryType?: un
   return resolveProviderQuotaQueryType(value, fallbackQueryType) !== 'none'
 }
 
+function quotaURL(baseUrl: string | null | undefined) {
+  const raw = baseUrl?.trim()
+  if (!raw || raw.includes('\\')) return undefined
+  try {
+    const url = new URL(raw.includes('://') ? raw : 'https://' + raw.replace(/^\/\//, ''))
+    if (!['http:', 'https:'].includes(url.protocol)) return undefined
+    return { host: url.hostname.replace(/\.$/, ''), path: url.pathname, https: /^https:\/\//i.test(raw) }
+  } catch {
+    return undefined
+  }
+}
+
 export function detectProviderQuotaTokenPlanProvider(baseUrl: string | null | undefined): ProviderQuotaTokenPlanProvider | undefined {
-  const normalizedURL = `${baseUrl ?? ''}`.trim()
-  if (!normalizedURL) return undefined
-  return providerQuotaTokenPlanProviderOptions.find((option) => option.matcher.test(normalizedURL))?.value
+  const url = quotaURL(baseUrl)
+  if (!url) return undefined
+  return providerQuotaTokenPlanProviderOptions.find(({ matcher }) => {
+    const match = matcher.exec(url.host + url.path)
+    return match && match.index < url.host.length
+  })?.value
 }
 
 export function detectProviderQuotaBalanceProvider(baseUrl: string | null | undefined): ProviderQuotaBalanceProvider | undefined {
-  const normalizedURL = `${baseUrl ?? ''}`.trim()
-  if (!normalizedURL) return undefined
-  return providerQuotaBalanceProviderOptions.find((option) => option.matcher.test(normalizedURL))?.value
+  const url = quotaURL(baseUrl)
+  if (!url) return undefined
+  return providerQuotaBalanceProviderOptions.find(({ value, matcher }) =>
+    (value !== '88api' || url.https) && matcher.test(url.host),
+  )?.value
 }
 
 export function resolveProviderQuotaAutoQueryIntervalMinutes(

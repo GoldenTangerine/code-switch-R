@@ -361,3 +361,56 @@ describe('providerQuotaQuery utils', () => {
     expect(detectProviderQuotaTokenPlanProvider('https://api.moonshot.cn/v1/chat/completions')).toBeUndefined()
   })
 })
+
+describe('official quota routing and persistence', () => {
+  it.each([
+    ['https://api.kimi.ai/coding', 'kimi'],
+    ['https://api.minimax.cn/v1', 'minimax'],
+    ['https://token-plan-cn.xiaomimimo.com/anthropic', 'mimo'],
+    ['https://ark.cn-beijing.volces.com/api/plan/v3', 'volcengine'],
+    ['https://ark.cn-beijing.volces.com/api/coding/v3', 'volcengine'],
+    ['https://zenmux.ai/api/v1/usage', 'zenmux'],
+    ['https://opencode.ai/inference/go/v1', 'opencode_go'],
+    ['https://opencode.ai/zen/go', 'opencode_go'],
+    ['https://ollama.com/v1', 'ollama_cloud'],
+    ['https://api.commandcode.ai/provider', 'command_code'],
+    ['https://api.openkodo.dev/v1', 'openkodo'],
+  ])('recognizes %s and round-trips its template', (url, provider) => {
+    expect(detectProviderQuotaTokenPlanProvider(url)).toBe(provider)
+    const type = `token_plan_${provider}`
+    const saved = sanitizeProviderQuotaQueryConfigForSave(normalizeProviderQuotaQueryConfig(type))
+    expect(resolveProviderQuotaQueryType(saved)).toBe(type)
+  })
+
+  it('rejects path, query and hostname lookalikes', () => {
+    for (const url of [
+      'https://relay.invalid/openrouter.ai', 'https://relay.invalid/.api.kimi.ai/coding',
+      'https://api.deepseek.com.invalid', 'https://api.commandcode.ai/providers',
+      'https://relay.invalid?url=https://api.openkodo.ai', 'https://opencode.ai/zen/v1',
+      'http://88api.net', '88api.ai', 'http://localhost:11434',
+    ]) {
+      expect(detectProviderQuotaBalanceProvider(url)).toBeUndefined()
+      expect(detectProviderQuotaTokenPlanProvider(url)).toBeUndefined()
+    }
+    expect(detectProviderQuotaBalanceProvider('https://cn.88api.net:443/v1')).toBe('88api')
+    expect(detectProviderQuotaBalanceProvider('https://api.xiaomimimo.com/v1')).toBe('mimo')
+  })
+
+  it('keeps dedicated fields only in their own template', () => {
+    const config = {
+      enabled: true, templateType: 'token_plan', teamOrganizationId: 'org', teamProjectId: 'project',
+      accessKeyId: 'id', secretAccessKey: 'test', apiKey: 'zen', baseUrl: 'https://zenmux.ai/usage',
+      fiveHourThreshold: 90, weeklyThreshold: 95, balanceThreshold: 1.25,
+    }
+    const save = (tokenPlanProvider: string) => sanitizeProviderQuotaQueryConfigForSave({ ...config, tokenPlanProvider })
+    expect(save('volcengine')).toMatchObject({ accessKeyId: 'id', secretAccessKey: 'test', balanceThreshold: 1.25 })
+    expect(save('volcengine')?.apiKey).toBeUndefined()
+    expect(save('volcengine')?.teamProjectId).toBeUndefined()
+    expect(save('zhipu_team')).toMatchObject({ teamOrganizationId: 'org', teamProjectId: 'project' })
+    expect(save('zhipu_team')?.secretAccessKey).toBeUndefined()
+    expect(save('zenmux')).toMatchObject({ apiKey: 'zen', baseUrl: config.baseUrl })
+    expect(save('zenmux')?.secretAccessKey).toBeUndefined()
+    expect(save('glm')).toMatchObject({ fiveHourThreshold: 90, weeklyThreshold: 95 })
+    expect(hasProviderQuotaQueryMissingCredentials({ ...save('volcengine'), accessKeyId: '' }, { fallbackBaseUrl: 'https://ark.cn-beijing.volces.com/api/plan' })).toBe(true)
+  })
+})

@@ -1,3 +1,12 @@
+<!--
+ * @name: 额度设置与状态
+ * @Descripttion: 管理应用设置及供应商额度刷新策略。
+ * @version: 1.0.0
+ * @Author: sm
+ * @Date: 2026-12-24 10:44:40
+ * @LastEditTime: 2026-12-24 10:44:40
+ * @FilePath: frontend/src/components/General/Index.vue
+-->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -5,6 +14,7 @@ import { Call, Events, System } from '@wailsio/runtime'
 import ListItem from '../Setting/ListRow.vue'
 import LanguageSwitcher from '../Setting/LanguageSwitcher.vue'
 import ThemeSetting from '../Setting/ThemeSetting.vue'
+import { quotaDisplay, quotaDisplayModes, quotaPaceEnabled, setQuotaDisplay, setQuotaPace } from '../Main/utils/quotaPresentation'
 import NetworkWslSettings from '../Setting/NetworkWslSettings.vue'
 import ModelPricingModal from '../Setting/ModelPricingModal.vue'
 import InlineModal from '../common/InlineModal.vue'
@@ -278,6 +288,7 @@ const autoUpdateEnabled = ref(getCachedValue('autoUpdate', true))
 const updateHistoryKeepCount = ref(getCachedNumber('updateHistoryKeepCount', defaultUpdateHistoryKeepCount))
 const autoConnectivityTestEnabled = ref(getCachedValue('autoConnectivityTest', false))
 const providerQuotaAutoDisableEnabled = ref(getCachedValue('providerQuotaAutoDisable', false))
+const providerQuotaManualOnly = ref(getCachedValue('providerQuotaManualOnly', false))
 const providerQuotaRecoveryIntervalSeconds = ref(
   normalizeProviderQuotaRecoveryIntervalSeconds(
     getCachedNumber('providerQuotaRecoveryIntervalSeconds', DEFAULT_PROVIDER_QUOTA_RECOVERY_INTERVAL_SECONDS),
@@ -658,6 +669,7 @@ const syncAppSettingsCache = () => {
   localStorage.setItem('app-settings-updateHistoryKeepCount', String(updateHistoryKeepCount.value))
   localStorage.setItem('app-settings-autoConnectivityTest', String(autoConnectivityTestEnabled.value))
   localStorage.setItem('app-settings-providerQuotaAutoDisable', String(providerQuotaAutoDisableEnabled.value))
+  localStorage.setItem('app-settings-providerQuotaManualOnly', String(providerQuotaManualOnly.value))
   localStorage.setItem('app-settings-providerQuotaRecoveryIntervalSeconds', String(providerQuotaRecoveryIntervalSeconds.value))
   localStorage.setItem('app-settings-providerQuotaRecoveryNotify', String(providerQuotaRecoveryNotifyEnabled.value))
   localStorage.setItem('app-settings-switchNotify', String(switchNotifyEnabled.value))
@@ -1280,6 +1292,7 @@ const loadAppSettings = async () => {
     )
     autoConnectivityTestEnabled.value = data?.auto_connectivity_test ?? false
     providerQuotaAutoDisableEnabled.value = data?.provider_quota_auto_disable_enabled ?? false
+    providerQuotaManualOnly.value = data?.provider_quota_manual_only ?? false
     providerQuotaRecoveryIntervalSeconds.value = normalizeProviderQuotaRecoveryIntervalSeconds(
       data?.provider_quota_recovery_interval_seconds,
     )
@@ -1334,6 +1347,7 @@ const loadAppSettings = async () => {
     updateHistoryKeepCount.value = defaultUpdateHistoryKeepCount
     autoConnectivityTestEnabled.value = false
     providerQuotaAutoDisableEnabled.value = false
+    providerQuotaManualOnly.value = false
     providerQuotaRecoveryIntervalSeconds.value = DEFAULT_PROVIDER_QUOTA_RECOVERY_INTERVAL_SECONDS
     providerQuotaRecoveryNotifyEnabled.value = false
     switchNotifyEnabled.value = true
@@ -1467,6 +1481,7 @@ const persistAppSettingsNow = async () => {
       main_window_destroy_delay_seconds: normalizedMainWindowDestroyDelaySeconds,
       auto_connectivity_test: autoConnectivityTestEnabled.value,
       provider_quota_auto_disable_enabled: providerQuotaAutoDisableEnabled.value,
+      provider_quota_manual_only: providerQuotaManualOnly.value,
       provider_quota_recovery_interval_seconds: normalizedProviderQuotaRecoveryIntervalSeconds,
       provider_quota_recovery_notify_enabled: providerQuotaRecoveryNotifyEnabled.value,
       enable_switch_notify: switchNotifyEnabled.value,
@@ -2660,6 +2675,20 @@ useGeneralPageData({
               <span class="hint-text">{{ $t('components.general.label.autoConnectivityTestHint') }}</span>
             </div>
           </ListItem>
+          <ListItem :label="$t('quotaRefresh.manualOnly')">
+            <div class="toggle-with-hint">
+              <label class="mac-switch">
+                <input
+                  v-model="providerQuotaManualOnly"
+                  type="checkbox"
+                  :disabled="settingsLoading || saveBusy"
+                  @change="persistAppSettings"
+                />
+                <span></span>
+              </label>
+              <span class="hint-text">{{ $t('quotaRefresh.manualHint') }}</span>
+            </div>
+          </ListItem>
           <ListItem :label="$t('components.general.label.providerQuotaAutoDisable')">
             <div class="toggle-with-hint">
               <label class="mac-switch">
@@ -2672,6 +2701,35 @@ useGeneralPageData({
                 <span></span>
               </label>
               <span class="hint-text">{{ $t('components.general.label.providerQuotaAutoDisableHint') }}</span>
+            </div>
+          </ListItem>
+          <ListItem :label="$t('quotaPresentation.mode')">
+            <div class="claude-proxy-auth-setting">
+              <div class="auth-field-selector" role="group" :aria-label="$t('quotaPresentation.mode')">
+                <button
+                  v-for="mode in quotaDisplayModes"
+                  :key="mode"
+                  type="button"
+                  :class="{ active: quotaDisplay === mode }"
+                  :aria-pressed="quotaDisplay === mode"
+                  @click="setQuotaDisplay(mode)"
+                >{{ $t(`quotaPresentation.${mode}`) }}</button>
+              </div>
+              <span class="hint-text">{{ $t('quotaPresentation.modeHint') }}</span>
+            </div>
+          </ListItem>
+          <ListItem :label="$t('quotaPresentation.pace')">
+            <div class="toggle-with-hint">
+              <label class="mac-switch">
+                <input
+                  :checked="quotaPaceEnabled"
+                  type="checkbox"
+                  :aria-label="$t('quotaPresentation.pace')"
+                  @change="setQuotaPace(!quotaPaceEnabled)"
+                />
+                <span></span>
+              </label>
+              <span class="hint-text">{{ $t('quotaPresentation.paceHint') }}</span>
             </div>
           </ListItem>
           <ListItem :label="$t('components.general.label.providerQuotaRecoveryInterval')">

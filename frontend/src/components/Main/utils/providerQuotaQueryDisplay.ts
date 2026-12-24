@@ -52,12 +52,14 @@ export async function resolveProviderQuotaQueryDisplay({
   t,
   providerKind,
   providerID,
+  manual = false,
 }: {
   card: AutomationCard
   now: Date
   t: TranslateFn
   providerKind?: string
   providerID?: string
+  manual?: boolean
 }): Promise<ProviderQuotaQueryDisplayResult> {
   const queryConfig = normalizeProviderQuotaQueryConfig(
     card.providerQuotaQueryConfig,
@@ -70,7 +72,7 @@ export async function resolveProviderQuotaQueryDisplay({
   const queryType = resolveProviderQuotaQueryType(queryConfig ?? card.providerQuotaQueryType)
   try {
     const response = providerKind && providerID
-      ? await checkProviderQuota(providerKind, providerID)
+      ? await checkProviderQuota(providerKind, providerID, manual)
       : await queryProviderQuota(queryConfig ?? queryType, card.apiUrl, card.apiKey)
     const responseItems = Array.isArray(response?.items) ? response.items : []
     const queriedAt = Number(response?.queriedAt)
@@ -81,13 +83,15 @@ export async function resolveProviderQuotaQueryDisplay({
     if (responseItems.length === 0) {
       return {
         items: [],
-        failureMessage: `${response?.error ?? ''}`.trim() || t('components.main.providers.quotaQueryEmpty'),
+        failureMessage: localizeProviderQuotaMessage(response?.error, t)
+          || t(response?.success === false && !response.queriedAt ? 'quotaRefresh.idle' : 'components.main.providers.quotaQueryEmpty'),
         queriedAt: normalizedQueriedAt,
       }
     }
 
     return {
       queriedAt: normalizedQueriedAt,
+      failureMessage: localizeProviderQuotaMessage(response?.error, t),
       items: responseItems
         .filter((item) => item && `${item.key ?? ''}`.trim())
         .map((item) => {
@@ -110,7 +114,10 @@ export async function resolveProviderQuotaQueryDisplay({
             || (codexWindowLabelKey ? t(codexWindowLabelKey) : normalizedKey),
           used,
           total,
-          unlimited: queryType === 'sub2api' && item.unlimited === true,
+          unlimited: (queryType === 'sub2api' || (queryType === 'balance' && normalizedKey === 'key_limit')) && item.unlimited === true,
+          periodStart: item.periodStart,
+          resetISO: item.nextReset,
+          isWallet: queryType === 'balance' && normalizedKey === 'balance',
           progressRatio: resolveProgressRatio(used, total),
           countdownLabel: isActive
             ? formatProviderQuotaCountdownLabel(nextReset, now)

@@ -17,6 +17,13 @@ const t = (key: string) => key
 const base: SharedTrayQuota = { key: 'daily', used: 3, total: 10, active: true, displayKind: 'progress', valueMode: 'currency' }
 
 describe('shared tray snapshot', () => {
+  it('keeps the actual billing period and reading time across tray refreshes', () => {
+    const periodStart = '2026-09-01T08:00:00+08:00'
+    const nextReset = '2026-10-01T08:00:00+08:00'
+    const queriedAt = now.getTime() - 60_000
+    const item = sharedTrayQuotaItem({ ...base, periodStart, nextReset, queriedAt }, t, now)
+    expect(item).toMatchObject({ periodStart, resetISO: nextReset, queriedAt })
+  })
   it('keeps configured total budgets as progress rather than remote balances', () => {
     const display = resolveTrayProviderQuotaDisplay(sharedTrayQuotaItem(base, t, now), t)
     expect(display.displayKind).toBe('progress')

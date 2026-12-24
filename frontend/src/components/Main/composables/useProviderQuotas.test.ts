@@ -559,7 +559,7 @@ describe('useProviderQuotas', () => {
 
     await quotaState.refreshProviderQuotas()
 
-    expect(checkProviderQuota).toHaveBeenCalledWith('custom:test-cli', '29')
+    expect(checkProviderQuota).toHaveBeenCalledWith('custom:test-cli', '29', false)
     expect(queryProviderQuota).not.toHaveBeenCalled()
   })
 
@@ -646,7 +646,7 @@ describe('useProviderQuotas', () => {
         label: 'OpenRouter',
         isActive: false,
         countdownLabel: 'components.main.providers.quotaInactive',
-        invalidMessage: '官方余额查询认证失败 (HTTP 401)',
+        invalidMessage: 'quotaSetup.auth',
       }),
     ])
   })
@@ -1109,7 +1109,7 @@ describe('useProviderQuotas', () => {
     ])
   })
 
-  it('clears expired remote quota cache after ttl refresh failures', async () => {
+  it('keeps previous quota after a failed refresh and retries on the next tick', async () => {
     vi.setSystemTime(new Date('2026-04-09T10:00:00.000Z'))
 
     const cards = createCardRecord()
@@ -1164,10 +1164,10 @@ describe('useProviderQuotas', () => {
     await quotaState.refreshProviderQuotas()
     expect(quotaState.getQuotaDisplay(card)).toEqual([
       expect.objectContaining({
-        key: 'remote_quota_query_error',
-        invalidMessage: 'temporary upstream timeout',
-        total: 0,
-        used: 0,
+        key: 'weekly',
+        refreshErrorMessage: 'components.main.providers.quotaRefreshFailedCached',
+        total: 120,
+        used: 30,
       }),
     ])
 
@@ -1246,7 +1246,7 @@ describe('useProviderQuotas', () => {
     ])
   })
 
-  it('clears cached remote balance when manual force refresh returns no items', async () => {
+  it('keeps the original balance and timestamp after a failed manual refresh', async () => {
     vi.setSystemTime(new Date('2026-04-09T10:00:00.000Z'))
 
     const cards = createCardRecord()
@@ -1300,12 +1300,48 @@ describe('useProviderQuotas', () => {
     expect(queryProviderQuota).toHaveBeenCalledTimes(2)
     expect(quotaState.getQuotaDisplay(card)).toEqual([
       expect.objectContaining({
-        key: 'remote_quota_query_error',
-        invalidMessage: 'temporary upstream timeout',
-        total: 0,
-        used: 0,
+        key: 'openrouter',
+        refreshErrorMessage: 'components.main.providers.quotaRefreshFailedCached',
+        queriedAt: firstQueriedAt,
+        total: 50,
+        used: 8,
       }),
     ])
+  })
+
+  it('invalidates old readings even if automatic refresh is skipped for a replacement key', async () => {
+    const cards = createCardRecord()
+    const card = createCard(187, { providerQuotaQueryType: 'balance' })
+    cards.codex.push(card)
+    vi.mocked(queryProviderQuota).mockResolvedValueOnce({
+      success: true,
+      queryType: 'balance',
+      items: [{ key: 'balance', used: 0, total: 50, valueMode: 'currency' }],
+    })
+    const state = useProviderQuotas({ t: key => key, getActiveTab: () => 'codex', cards })
+    await state.refreshProviderQuotas()
+    expect(state.getQuotaDisplay(card)[0].total).toBe(50)
+    card.apiKey = 'replacement'
+    await state.refreshProviderQuotas({ autoRefreshRemoteRefs: new Set() })
+    expect(state.getQuotaDisplay(card)).toEqual([])
+    expect(queryProviderQuota).toHaveBeenCalledTimes(1)
+  })
+
+  it('allows explicit refresh while automatic requests show manual-only idle state', async () => {
+    const cards = createCardRecord()
+    const card = createCard(188, { providerQuotaQueryType: 'balance' })
+    cards.codex.push(card)
+    const state = useProviderQuotas({
+      t: key => key,
+      getActiveTab: () => 'codex',
+      resolveProviderKind: tab => tab,
+      cards,
+    })
+    await state.refreshProviderQuotas()
+    expect(checkProviderQuota).toHaveBeenLastCalledWith('codex', '188', false)
+    expect(state.getQuotaDisplay(card)[0].invalidMessage).toBe('quotaRefresh.idle')
+    await state.refreshProviderQuotas({ forceRemoteRefs: new Set(['188']) })
+    expect(checkProviderQuota).toHaveBeenLastCalledWith('codex', '188', true)
   })
 
   it('re-fetches remote quota when provider query type changes within cache ttl', async () => {
@@ -1430,7 +1466,7 @@ describe('useProviderQuotas', () => {
     ])
   })
 
-  it('waits for queued refresh requests to finish before resolving shared refresh promise', async () => {
+  it('joins concurrent refreshes of the same configuration', async () => {
     vi.setSystemTime(new Date('2026-04-09T10:00:00.000Z'))
 
     const cards = createCardRecord()
@@ -1498,12 +1534,12 @@ describe('useProviderQuotas', () => {
 
     await queuedRefreshPromise
 
-    expect(queryProviderQuota).toHaveBeenCalledTimes(2)
+    expect(queryProviderQuota).toHaveBeenCalledTimes(1)
     expect(quotaState.isQuotaRefreshing(card)).toBe(false)
     expect(quotaState.getQuotaDisplay(card)).toEqual([
       expect.objectContaining({
         key: 'five_hour',
-        used: 60,
+        used: 25,
         total: 100,
         valueMode: 'count',
       }),

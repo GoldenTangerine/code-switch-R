@@ -319,6 +319,20 @@ describe('ProviderCard display states', () => {
     expect(html).not.toContain('mac-switch sm')
   })
 
+  it('distinguishes a protection threshold from an empty wallet', async () => {
+    const html = await renderCard(baseViewModel({
+      card: {
+        ...card,
+        enabled: false,
+        quotaAutoDisabled: true,
+        providerQuotaQueryConfig: { enabled: true, templateType: 'balance', balanceThreshold: 10 },
+      },
+    }))
+
+    expect(html).toContain('额度保护')
+    expect(html).not.toContain('额度用完')
+  })
+
   it('keeps the normal switch and shows resume automation while temporarily enabled', async () => {
     const html = await renderCard(baseViewModel({
       card: {
@@ -414,6 +428,64 @@ describe('ProviderCard display states', () => {
     expect(html).toContain('aria-valuemax="100"')
     expect(html).toContain('aria-valuenow="25"')
     expect(html).toContain('aria-valuetext="25%"')
+  })
+
+  it('expands all windows and keeps the most depleted windows visible when collapsed', async () => {
+    const root = document.createElement('div')
+    const queriedAt = Date.now()
+    const quotaDisplay = ['five_hour', 'weekly', 'monthly'].map((key, index) => ({
+      key,
+      label: key,
+      used: index * 40,
+      total: 100,
+      progressRatio: index * 0.4,
+      countdownLabel: '1h',
+      nextReset: new Date(queriedAt + 3_600_000),
+      periodStart: new Date(queriedAt - 3_600_000).toISOString(),
+      queriedAt,
+      valueMode: 'count' as const,
+    }))
+    const app = createApp(ProviderCard, {
+      viewModel: baseViewModel({ quotaDisplay }),
+      activeTab: 'claude',
+      activeProxyState: false,
+      forcedPrioritySaving: false,
+      resolvedTheme: 'dark',
+      formatBlacklistCountdown: String,
+    })
+    app.use(createTestI18n())
+    app.mount(root)
+    try {
+      const trigger = root.querySelector<HTMLButtonElement>('.quota-expand')!
+      expect(root.querySelector('.card-quota-item--five_hour')).toBeNull()
+      expect(root.querySelector('.card-quota-item--monthly [data-pace="fast"]')).not.toBeNull()
+      expect(root.querySelectorAll('.quota-pace-marker')).toHaveLength(2)
+      trigger.click()
+      await nextTick()
+      expect(trigger.getAttribute('aria-expanded')).toBe('true')
+      expect(root.querySelectorAll('.quota-pace-marker')).toHaveLength(3)
+      trigger.click()
+      await nextTick()
+      expect(root.querySelectorAll('.quota-pace-marker')).toHaveLength(2)
+    } finally {
+      app.unmount()
+    }
+  })
+
+  it('shows usage on an unlimited key and distinguishes exhausted wallets from failures', async () => {
+    const item = {
+      key: 'key_limit', label: 'OpenRouter Key', used: 12.34, total: 0, progressRatio: 0,
+      countdownLabel: '', nextReset: null, queriedAt: Date.now(), valueMode: 'currency' as const, unit: 'USD',
+    }
+    const html = await renderCard(baseViewModel({ quotaDisplay: [
+      { ...item, unlimited: true },
+      { ...item, key: 'balance', label: 'Wallet', used: 0 },
+      { ...item, key: 'small', label: 'Small balance', used: 0, total: 0.000002 },
+    ] }))
+    expect(html).toContain('12.34')
+    expect(html).toContain('0.000002')
+    expect(html).toContain('已用完')
+    expect(html).not.toContain('card-balance-quota__error-trigger')
   })
 
   it('keeps the refresh entry and remaining amount for remote used/total quotas', async () => {

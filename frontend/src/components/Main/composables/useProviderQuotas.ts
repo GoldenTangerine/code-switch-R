@@ -138,6 +138,7 @@ export function useProviderQuotas(options: UseProviderQuotasOptions) {
   const quotaDisplayMap = reactive(createQuotaDisplayMap())
   const quotaRefreshStateMap = reactive(createQuotaRefreshStateMap())
   const remoteQuotaCacheMap = createRemoteQuotaCacheMap()
+  const pendingRemote = new Map<string, string>()
 
   let refreshTimer: ReturnType<typeof globalThis.setInterval> | undefined
   let countdownTimer: ReturnType<typeof globalThis.setInterval> | undefined
@@ -145,6 +146,7 @@ export function useProviderQuotas(options: UseProviderQuotasOptions) {
   let refreshTask: Promise<void> | null = null
   let refreshQueued = false
   let queuedForceRemoteRefs = new Set<string>()
+  let queuedScope = ''
   let queuedAutoRefreshRemoteRefs: Set<string> | null = null
   let queuedTargetRefs: Set<string> | null = null
 
@@ -216,24 +218,39 @@ export function useProviderQuotas(options: UseProviderQuotasOptions) {
       return cloneRemoteQuotaItems(cacheEntry.items, now)
     }
 
+    const requestKey = JSON.stringify([tab, ref])
+    pendingRemote.set(requestKey, cacheIdentity)
     const queryResult = await resolveProviderQuotaQueryDisplay({
       card,
       now,
       t,
       providerKind: resolveProviderKind?.(tab),
       providerID: ref,
-    })
+      manual: forceRefresh,
+    }).finally(() => pendingRemote.delete(requestKey))
+    if (buildRemoteQuotaCacheIdentity(card) !== cacheIdentity) return []
     const fetchedItems = queryResult.items
     const failureMessage = `${queryResult.failureMessage ?? ''}`.trim()
     const failureQueriedAt = Number.isFinite(queryResult.queriedAt)
       ? Number(queryResult.queriedAt)
       : now.getTime()
 
+    const staleItems = fetchedItems.length ? fetchedItems : cacheMatchesIdentity ? cacheEntry?.items : undefined
+    if (failureMessage && staleItems?.length && !staleItems.some(item => item.invalidMessage)
+      && !isPassiveProviderQuotaQueryType(resolveProviderQuotaQueryType(card.providerQuotaQueryConfig ?? card.providerQuotaQueryType, card.providerQuotaQueryType))) {
+      const items = cloneRemoteQuotaItems(staleItems, now).map(item => ({
+        ...item,
+        refreshErrorMessage: t('components.main.providers.quotaRefreshFailedCached', { reason: failureMessage }),
+      }))
+      tabCache[ref] = { items, cacheIdentity, fetchedAt: Number.NEGATIVE_INFINITY }
+      return cloneRemoteQuotaItems(items, now)
+    }
+
     if (fetchedItems.length > 0) {
       const cachedItems = cloneRemoteQuotaItems(fetchedItems, now)
       tabCache[ref] = {
         items: cachedItems,
-        fetchedAt: now.getTime(),
+        fetchedAt: Math.min(queryResult.queriedAt ?? now.getTime(), now.getTime()),
         cacheIdentity,
       }
       return cloneRemoteQuotaItems(cachedItems, now)
@@ -287,10 +304,14 @@ export function useProviderQuotas(options: UseProviderQuotasOptions) {
       const currentRefs = new Set<string>()
       const isPartialRefresh = targetRefs !== undefined
 
-      const tasks = tabCards.map(async (card) => {
+      const tasks = tabCards.map(async (card, index) => {
         const ref = cardProviderRef(card) || card.name
         if (!ref) return
         currentRefs.add(ref)
+        if (tabRemoteQuotaCache[ref] && tabRemoteQuotaCache[ref].cacheIdentity !== buildRemoteQuotaCacheIdentity(card)) {
+          delete tabRemoteQuotaCache[ref]
+          delete tabQuotaDisplayMap[ref]
+        }
         if (targetRefs && !targetRefs.has(ref)) return
 
         const settings = normalizeBudgetQuotaSettings(card.budgetQuotaSettings)
@@ -347,7 +368,13 @@ export function useProviderQuotas(options: UseProviderQuotasOptions) {
             now,
             forceRemoteRefs.has(ref),
           )
-          tabQuotaDisplayMap[ref] = items
+          const current = cards[tab] ?? []
+          if (current === tabCards && (current[index] === card || current.includes(card))) {
+            tabQuotaDisplayMap[ref] = items
+          } else {
+            delete tabQuotaDisplayMap[ref]
+            delete tabRemoteQuotaCache[ref]
+          }
         } finally {
           if (hasRemoteQuota) {
             tabQuotaRefreshStateMap[ref] = false
@@ -386,9 +413,20 @@ export function useProviderQuotas(options: UseProviderQuotasOptions) {
       targetRefs?: Set<string>
     } = {},
   ) => {
-    const hadPendingRefresh = refreshQueued || refreshTask !== null
+    const tab = getActiveTab()
+    const scope = resolveProviderKind?.(tab) || tab
+    const hadPendingRefresh = refreshQueued && queuedScope === scope
+    if (!hadPendingRefresh) queuedForceRemoteRefs.clear()
+    queuedScope = scope
     refreshQueued = true
-    options.forceRemoteRefs?.forEach((ref) => queuedForceRemoteRefs.add(ref))
+    options.forceRemoteRefs?.forEach((ref) => {
+      const pendingIdentity = pendingRemote.get(JSON.stringify([tab, ref]))
+      if (pendingIdentity) {
+        const card = cards[tab]?.find(item => (cardProviderRef(item) || item.name) === ref)
+        if (card && pendingIdentity === buildRemoteQuotaCacheIdentity(card)) return
+      }
+      queuedForceRemoteRefs.add(ref)
+    })
     const hasAutoRefreshLimit = Object.prototype.hasOwnProperty.call(options, 'autoRefreshRemoteRefs')
     if (!hadPendingRefresh) {
       queuedAutoRefreshRemoteRefs = hasAutoRefreshLimit
@@ -415,6 +453,8 @@ export function useProviderQuotas(options: UseProviderQuotasOptions) {
         try {
           while (refreshQueued) {
             refreshQueued = false
+            const active = getActiveTab()
+            if (queuedScope !== (resolveProviderKind?.(active) || active)) continue
             const nextForceRemoteRefs = queuedForceRemoteRefs
             queuedForceRemoteRefs = new Set<string>()
             const nextAutoRefreshRemoteRefs = queuedAutoRefreshRemoteRefs
@@ -437,21 +477,12 @@ export function useProviderQuotas(options: UseProviderQuotasOptions) {
   }
 
   const updateCountdowns = () => {
-    const tabQuotaDisplayMap = quotaDisplayMap[getActiveTab()]
-    const tabCards = cards[getActiveTab()] ?? []
-    const remoteQuotaRefs = new Set(
-      tabCards
-        .filter((card) => hasProviderQuotaQueryType(
-          card.providerQuotaQueryConfig ?? card.providerQuotaQueryType,
-          card.providerQuotaQueryType,
-        ))
-        .map((card) => cardProviderRef(card) || card.name),
-    )
-    const autoRefreshRemoteRefs = resolveAutoRefreshRemoteQuotaRefs?.()
+    const tab = getActiveTab()
+    const tabQuotaDisplayMap = quotaDisplayMap[tab]
+    let autoRefreshRemoteRefs: Set<string> | undefined
     const now = new Date()
     const previousTickAt = lastCountdownTickAt ?? new Date(now.getTime() - COUNTDOWN_TICK_INTERVAL_MS)
     let needsRefresh = false
-    const forceRemoteRefs = new Set<string>()
     for (const ref in tabQuotaDisplayMap) {
       const items = tabQuotaDisplayMap[ref]
       if (!items) continue
@@ -460,10 +491,13 @@ export function useProviderQuotas(options: UseProviderQuotasOptions) {
         item.countdownLabel = formatProviderQuotaCountdownLabel(item.nextReset, now)
         // 倒计时刚归零时触发一次数据刷新，使进度条和已用金额及时更新
         if (hasProviderQuotaCountdownCrossedReset(item.nextReset, previousTickAt, now)) {
+          if (!needsRefresh) autoRefreshRemoteRefs = resolveAutoRefreshRemoteQuotaRefs?.()
           needsRefresh = true
           const canAutoRefreshRemote = !autoRefreshRemoteRefs || autoRefreshRemoteRefs.has(ref)
-          if (remoteQuotaRefs.has(ref) && canAutoRefreshRemote) {
-            forceRemoteRefs.add(ref)
+          if (canAutoRefreshRemote) {
+            // 到期触发的是自动刷新，不能绕过全局仅手动查询。
+            const cached = remoteQuotaCacheMap[tab][ref]
+            if (cached && Number.isFinite(cached.fetchedAt)) cached.fetchedAt = Number.NEGATIVE_INFINITY
           }
         }
       }
@@ -471,7 +505,6 @@ export function useProviderQuotas(options: UseProviderQuotasOptions) {
     lastCountdownTickAt = now
     if (needsRefresh) {
       void refreshProviderQuotas({
-        forceRemoteRefs,
         ...(autoRefreshRemoteRefs ? { autoRefreshRemoteRefs } : {}),
       })
     }

@@ -139,7 +139,7 @@ func (s *ProviderQuotaAutomationService) runRecoveryScheduler() {
 	defer close(s.recoveryDone)
 	for {
 		settings, err := s.appSettings.GetAppSettings()
-		if err != nil || !settings.ProviderQuotaAutoDisableEnabled {
+		if err != nil || !settings.ProviderQuotaAutoDisableEnabled || settings.ProviderQuotaManualOnly {
 			if !s.waitForRecoverySignal() {
 				return
 			}
@@ -207,7 +207,7 @@ func (s *ProviderQuotaAutomationService) runRecoveryPass(snapshots []providerQuo
 			return nil
 		default:
 		}
-		result := s.CheckProviderQuota(snapshot.Kind, snapshot.ProviderID)
+		result := s.checkQuotaMode(snapshot.Kind, snapshot.ProviderID, quotaRecovery)
 		if result.Success && result.StateChanged && !result.QuotaAutoDisabled && !result.QuotaAutoDisablePaused {
 			recoveredNames = append(recoveredNames, snapshot.ProviderName)
 		}
@@ -255,9 +255,22 @@ func (s *ProviderQuotaAutomationService) signalRecoveryScheduler() {
 }
 
 func (s *ProviderQuotaAutomationService) CheckProviderQuota(kind string, providerID string) *ProviderQuotaAutomationResult {
-	kind = normalizeQuotaAutomationKind(kind)
-	providerID = strings.TrimSpace(providerID)
-	key := kind + "\x00" + providerID
+	return s.checkProviderQuota(kind, providerID)
+}
+
+func (s *ProviderQuotaAutomationService) CheckProviderQuotaAutomatically(kind string, providerID string) *ProviderQuotaAutomationResult {
+	return s.checkQuotaMode(kind, providerID, quotaScheduled)
+}
+
+func (s *ProviderQuotaAutomationService) checkQuotaMode(kind, providerID string, mode quotaQueryMode) *ProviderQuotaAutomationResult {
+	snapshot, err := s.loadProviderSnapshot(kind, providerID)
+	if err != nil {
+		return &ProviderQuotaAutomationResult{Items: []ProviderQuotaQueryItem{}, Error: err.Error()}
+	}
+	if mode != quotaManual && s.appSettings.quotaManualOnly() {
+		mode = quotaCacheOnly
+	}
+	key := fmt.Sprintf("%s\x00%s\x00%s\x00%d", snapshot.Kind, snapshot.ProviderID, snapshot.ConfigFingerprint, mode)
 
 	s.callMu.Lock()
 	if current := s.calls[key]; current != nil {
@@ -269,7 +282,7 @@ func (s *ProviderQuotaAutomationService) CheckProviderQuota(kind string, provide
 	s.calls[key] = call
 	s.callMu.Unlock()
 
-	result := s.checkProviderQuota(kind, providerID)
+	result := s.evaluateQuota(snapshot, mode)
 
 	s.callMu.Lock()
 	call.result = result
@@ -286,7 +299,7 @@ func (s *ProviderQuotaAutomationService) triggerProviderQuotaCheck(kind string, 
 		return
 	}
 	settings, err := s.appSettings.GetAppSettings()
-	if err != nil || !settings.ProviderQuotaAutoDisableEnabled {
+	if err != nil || !settings.ProviderQuotaAutoDisableEnabled || settings.ProviderQuotaManualOnly {
 		return
 	}
 	key := kind + "\x00" + providerID
@@ -300,7 +313,7 @@ func (s *ProviderQuotaAutomationService) triggerProviderQuotaCheck(kind string, 
 	s.lastErrorTriggered[key] = now
 	s.triggerMu.Unlock()
 
-	go s.CheckProviderQuota(kind, providerID)
+	go s.checkQuotaMode(kind, providerID, quotaRecovery)
 }
 
 func (s *ProviderQuotaAutomationService) TemporarilyEnableProvider(kind string, providerID string) (*ProviderQuotaAutomationResult, error) {
@@ -368,13 +381,13 @@ func (s *ProviderQuotaAutomationService) restoreAllProviders() {
 }
 
 func (s *ProviderQuotaAutomationService) checkProviderQuota(kind string, providerID string) *ProviderQuotaAutomationResult {
-	snapshot, err := s.loadProviderSnapshot(kind, providerID)
-	if err != nil {
-		return &ProviderQuotaAutomationResult{Items: []ProviderQuotaQueryItem{}, Error: err.Error()}
-	}
-	queryResult := s.queryService.QueryQuota(snapshot.QueryType, snapshot.APIURL, snapshot.APIKey, snapshot.QueryConfig)
+	return s.checkQuotaMode(kind, providerID, quotaManual)
+}
+
+func (s *ProviderQuotaAutomationService) evaluateQuota(snapshot providerQuotaAutomationSnapshot, mode quotaQueryMode) *ProviderQuotaAutomationResult {
+	queryResult := s.queryService.cachedQuota(s.queryService.requestContext(), snapshot.QueryType, snapshot.APIURL, snapshot.APIKey, snapshot.QueryConfig, mode)
 	result := automationResultFromQuery(queryResult, snapshot)
-	if !queryResult.Success {
+	if !queryResult.Success || mode == quotaCacheOnly {
 		return result
 	}
 	// 被动采样依赖后续真实请求更新，自动停用会让该供应商失去采样和恢复机会。
@@ -383,7 +396,7 @@ func (s *ProviderQuotaAutomationService) checkProviderQuota(kind string, provide
 		return result
 	}
 
-	exhausted, valid := quotaItemsExhausted(queryResult.Items)
+	exhausted, valid := quotaItemsReachedThreshold(queryResult.Items, snapshot.QueryConfig)
 	if !valid {
 		return result
 	}
@@ -424,7 +437,12 @@ func resolveProviderQuotaAutomationState(enabled, autoDisabled, paused, exhauste
 }
 
 func quotaItemsExhausted(items []ProviderQuotaQueryItem) (bool, bool) {
+	return quotaItemsReachedThreshold(items, nil)
+}
+
+func quotaItemsReachedThreshold(items []ProviderQuotaQueryItem, config *ProviderQuotaQueryConfig) (bool, bool) {
 	valid := false
+	walletSeen, walletUsable := false, false
 	for _, item := range items {
 		if strings.TrimSpace(item.InvalidMessage) != "" {
 			continue
@@ -434,11 +452,39 @@ func quotaItemsExhausted(items []ProviderQuotaQueryItem) (bool, bool) {
 		if item.Unlimited {
 			continue
 		}
+		// 不同币种的钱包可以替代使用；单个 Key 的独立限额始终单独判断。
+		wallet := item.ValueMode == "currency" && item.NextReset == "" && item.Key != "key_limit" &&
+			(strings.HasPrefix(item.Key, "mimo_") || (item.Unit != "" && item.Unit == item.Label) || item.Key == "balance")
+		if wallet {
+			walletSeen = true
+			remaining := item.Total - item.Used
+			if remaining > 0 && (config == nil || remaining >= config.BalanceThreshold) {
+				walletUsable = true
+			}
+			continue
+		}
 		if item.Total-item.Used <= 0 {
 			return true, true
 		}
+		if config == nil {
+			continue
+		}
+		threshold := 0.0
+		switch item.Key {
+		case "five_hour":
+			threshold = config.FiveHourThreshold
+		case "weekly":
+			threshold = config.WeeklyThreshold
+		}
+		if threshold > 0 && threshold <= 100 && item.Total > 0 && item.Used/item.Total*100 >= threshold {
+			return true, true
+		}
+		if config.BalanceThreshold > 0 && item.ValueMode == "currency" && item.NextReset == "" &&
+			item.Key != "five_hour" && item.Key != "weekly" && item.Key != "monthly" && item.Key != "daily" && item.Total-item.Used < config.BalanceThreshold {
+			return true, true
+		}
 	}
-	return false, valid
+	return walletSeen && !walletUsable, valid
 }
 
 func hasRemoteProviderQuotaConfig(queryType string, config *ProviderQuotaQueryConfig) bool {

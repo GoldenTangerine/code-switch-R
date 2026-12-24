@@ -15,7 +15,7 @@ import type { ProviderQuotaSnapshotItem } from '../Main/utils/providerQuotaSnaps
 import { formatProviderQuotaCountdownLabel, providerQuotaLabelKeyMap } from '../Main/utils/providerQuotaSnapshot'
 import type { TranslateFn } from '../Main/types'
 
-export type SharedTrayQuota = ProviderQuotaQueryItem & { displayKind: 'progress' | 'balance' | 'error' }
+export type SharedTrayQuota = ProviderQuotaQueryItem & { displayKind: 'progress' | 'balance' | 'error'; queriedAt?: number }
 export type SharedTrayProvider = {
   providerId: string
   providerName: string
@@ -58,7 +58,11 @@ export function sharedTrayQuotaItem(item: SharedTrayQuota, t: TranslateFn, now: 
     valueMode: item.valueMode,
     unit: item.unit,
     nextReset: validReset,
-    queriedAt: item.displayKind === 'balance' || item.displayKind === 'error' ? now.getTime() : undefined,
+    queriedAt: item.queriedAt ?? (item.displayKind === 'balance' || item.displayKind === 'error' ? now.getTime() : undefined),
+    sampledAt: item.sampledAt,
+    periodStart: item.periodStart,
+    isWallet: item.displayKind === 'balance',
+    resetISO: item.nextReset,
     invalidMessage: item.invalidMessage ? t('tray.queryFailed') : '',
     extra: [formatPassiveQuotaEstimateNote(item, t, now), `${item.extra ?? ''}`.trim()].filter(Boolean).join(' · '),
     estimate: `${item.estimate ?? ''}`.trim() || undefined,

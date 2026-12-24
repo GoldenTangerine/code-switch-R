@@ -60,6 +60,7 @@ type TraySnapshotProvider struct {
 }
 
 type TraySnapshotQuota struct {
+	QueriedAt int64 `json:"queriedAt,omitempty"`
 	ProviderQuotaQueryItem
 	DisplayKind string `json:"displayKind"`
 }
@@ -665,17 +666,26 @@ func trayQuotaError(key string) TraySnapshotQuota {
 func (s *TraySnapshotService) loadQuotas(ctx context.Context, platform string, input trayProviderInput, now time.Time) []TraySnapshotQuota {
 	p := input.provider
 	if hasRemoteProviderQuotaConfig(p.ProviderQuotaQueryType, p.ProviderQuotaQueryConfig) {
-		result := s.query.queryQuotaContext(ctx, p.ProviderQuotaQueryType, p.APIURL, p.APIKey, p.ProviderQuotaQueryConfig)
+		mode := quotaScheduled
+		if s.settings.quotaManualOnly() {
+			mode = quotaCacheOnly
+		}
+		result := s.query.cachedQuota(ctx, p.ProviderQuotaQueryType, p.APIURL, p.APIKey, p.ProviderQuotaQueryConfig, mode)
 		quotas := []TraySnapshotQuota{}
+		if mode == quotaCacheOnly && len(result.Items) == 0 && result.Error == "" {
+			return quotas
+		}
 		for _, raw := range result.Items {
 			item := raw
 			item.Used, item.Total = normalizeBudgetRawUsed(item.Used), normalizeBudgetRawUsed(item.Total)
-			item.Unlimited = result.QueryType == "sub2api" && item.Unlimited
+			item.Unlimited = (result.QueryType == "sub2api" || result.QueryType == "balance" && item.Key == "key_limit") && item.Unlimited
 			kind := "progress"
 			if item.ValueMode != "count" {
 				item.ValueMode = "currency"
 			}
-			if item.ValueMode == "currency" && item.NextReset == "" {
+			window := item.Key == "key_limit" || item.Key == "five_hour" || item.Key == "weekly" || item.Key == "monthly"
+			tracked := item.Total > 0 && (item.Used > 0 || window)
+			if item.ValueMode == "currency" && item.NextReset == "" && (item.Unlimited || result.QueryType == "balance" && item.Key == "balance" || !tracked) {
 				kind = "balance"
 			}
 			if item.InvalidMessage != "" {
@@ -683,7 +693,11 @@ func (s *TraySnapshotService) loadQuotas(ctx context.Context, platform string, i
 			}
 			// Script diagnostics and arbitrary response extras can include private request data.
 			item.Extra = ""
-			quotas = append(quotas, TraySnapshotQuota{ProviderQuotaQueryItem: item, DisplayKind: kind})
+			if !result.Success && result.Error != "" && result.QueriedAt > 0 {
+				item.Estimate = "aged"
+				item.SampledAt = result.QueriedAt
+			}
+			quotas = append(quotas, TraySnapshotQuota{ProviderQuotaQueryItem: item, DisplayKind: kind, QueriedAt: result.QueriedAt})
 		}
 		if len(quotas) > 0 {
 			return quotas

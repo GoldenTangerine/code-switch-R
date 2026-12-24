@@ -1,3 +1,12 @@
+/**
+ * @name: 额度设置与状态
+ * @Descripttion: 管理应用设置及供应商额度刷新策略。
+ * @version: 1.0.0
+ * @Author: sm
+ * @Date: 2026-12-24 10:44:40
+ * @LastEditTime: 2026-12-24 10:44:40
+ * @FilePath: frontend/src/services/appSettings.ts
+ */
 import { Call } from '@wailsio/runtime'
 import {
   DEFAULT_HEATMAP_DISPLAY_SETTINGS,
@@ -134,6 +143,7 @@ export type AppSettings = {
   // 「打开终端」使用的终端程序 ID，空字符串表示当前平台默认终端
   preferred_terminal: string
   provider_quota_auto_disable_enabled: boolean
+  provider_quota_manual_only: boolean
   provider_quota_recovery_interval_seconds: number
   provider_quota_recovery_notify_enabled: boolean
   capture_request_log_payload: boolean
@@ -212,6 +222,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   provider_quota_query_presets: {},
   preferred_terminal: '',
   provider_quota_auto_disable_enabled: false,
+  provider_quota_manual_only: false,
   provider_quota_recovery_interval_seconds: DEFAULT_PROVIDER_QUOTA_RECOVERY_INTERVAL_SECONDS,
   provider_quota_recovery_notify_enabled: false,
   capture_request_log_payload: false,

@@ -1,3 +1,12 @@
+/**
+ * @name: 供应商额度卡片展示
+ * @Descripttion: 区分钱包与套餐窗口，计算余额颜色及更新时间。
+ * @version: 1.0.0
+ * @Author: sm
+ * @Date: 2026-12-24 10:49:06
+ * @LastEditTime: 2026-12-24 10:49:06
+ * @FilePath: frontend/src/components/Main/utils/providerQuotaCardDisplay.ts
+ */
 import type { ProviderQuotaDisplayItem, TranslateFn } from '../types'
 
 const isFiniteNumber = (value: unknown): value is number => (
@@ -16,14 +25,19 @@ export const hasProviderQuotaTrackedUsage = (
   && isFiniteNumber(item.used) && item.used > 0
 )
 
+const usageWindowKeys = new Set(['key_limit', 'five_hour', 'weekly', 'monthly'])
+
 export const isProviderQuotaBalanceItem = (
-  item: Pick<ProviderQuotaDisplayItem, 'valueMode' | 'nextReset' | 'queriedAt' | 'invalidMessage' | 'total' | 'used' | 'unlimited'>,
+  item: Pick<ProviderQuotaDisplayItem, 'key' | 'valueMode' | 'nextReset' | 'queriedAt' | 'invalidMessage' | 'total' | 'used' | 'unlimited' | 'isWallet'>,
 ) => (
   !isProviderQuotaErrorItem(item)
   && item.valueMode === 'currency'
   && item.nextReset === null
   && isFiniteNumber(item.queriedAt)
-  && !hasProviderQuotaTrackedUsage(item)
+  && (item.isWallet || item.unlimited || (
+    !hasProviderQuotaTrackedUsage(item)
+    && !(item.total > 0 && usageWindowKeys.has(item.key))
+  ))
 )
 
 export const isProviderQuotaErrorItem = (

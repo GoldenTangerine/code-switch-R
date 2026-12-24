@@ -61,20 +61,51 @@ const (
 )
 
 type ProviderQuotaQueryConfig struct {
-	Enabled           bool   `json:"enabled"`
-	TemplateType      string `json:"templateType,omitempty"`
-	Code              string `json:"code,omitempty"`
-	Timeout           int    `json:"timeout,omitempty"`
-	APIKey            string `json:"apiKey,omitempty"`
-	BaseURL           string `json:"baseUrl,omitempty"`
-	AccessToken       string `json:"accessToken,omitempty"`
-	UserID            string `json:"userId,omitempty"`
-	TokenPlanProvider string `json:"tokenPlanProvider,omitempty"`
-	AutoQueryInterval int    `json:"autoQueryInterval,omitempty"`
-	AutoIntervalMins  int    `json:"autoIntervalMinutes,omitempty"`
+	AccessKeyID        string  `json:"accessKeyId,omitempty"`
+	SecretAccessKey    string  `json:"secretAccessKey,omitempty"`
+	TeamOrganizationID string  `json:"teamOrganizationId,omitempty"`
+	TeamProjectID      string  `json:"teamProjectId,omitempty"`
+	FiveHourThreshold  float64 `json:"fiveHourThreshold,omitempty"`
+	WeeklyThreshold    float64 `json:"weeklyThreshold,omitempty"`
+	BalanceThreshold   float64 `json:"balanceThreshold,omitempty"`
+	Enabled            bool    `json:"enabled"`
+	TemplateType       string  `json:"templateType,omitempty"`
+	Code               string  `json:"code,omitempty"`
+	Timeout            int     `json:"timeout,omitempty"`
+	APIKey             string  `json:"apiKey,omitempty"`
+	BaseURL            string  `json:"baseUrl,omitempty"`
+	AccessToken        string  `json:"accessToken,omitempty"`
+	UserID             string  `json:"userId,omitempty"`
+	TokenPlanProvider  string  `json:"tokenPlanProvider,omitempty"`
+	AutoQueryInterval  int     `json:"autoQueryInterval"`
+	AutoIntervalMins   int     `json:"autoIntervalMinutes,omitempty"`
+}
+
+// 旧版省略间隔时默认五分钟。显式 0 需要原样保存，防止重启后重新开启轮询。
+func (c *ProviderQuotaQueryConfig) UnmarshalJSON(data []byte) error {
+	type rawConfig ProviderQuotaQueryConfig
+	var raw struct {
+		rawConfig
+		Interval *int `json:"autoQueryInterval"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*c = ProviderQuotaQueryConfig(raw.rawConfig)
+	switch {
+	case raw.Interval != nil:
+		c.AutoQueryInterval = *raw.Interval
+		c.AutoIntervalMins = 0
+	case c.AutoIntervalMins > 0:
+		c.AutoQueryInterval = c.AutoIntervalMins
+	default:
+		c.AutoQueryInterval = 5
+	}
+	return nil
 }
 
 type ProviderQuotaQueryItem struct {
+	PeriodStart    string  `json:"periodStart,omitempty"`
 	Key            string  `json:"key"`
 	Label          string  `json:"label,omitempty"`
 	Used           float64 `json:"used"`
@@ -105,6 +136,7 @@ type ProviderQuotaScriptValidationResult struct {
 }
 
 type ProviderQuotaQueryService struct {
+	cache         *providerQuotaCache
 	client        *http.Client
 	ctx           context.Context
 	claudePassive *claudePassiveQuotaStore
@@ -138,6 +170,7 @@ type providerQuotaScriptRequestConfig struct {
 
 func NewProviderQuotaQueryService() *ProviderQuotaQueryService {
 	service := &ProviderQuotaQueryService{
+		cache:         newProviderQuotaCache(),
 		client:        &http.Client{Timeout: 10 * time.Second},
 		claudePassive: &claudePassiveQuotaStore{snapshots: make(map[string]claudePassiveQuotaSnapshot)},
 		codexPassive:  &codexPassiveQuotaStore{snapshots: make(map[string]codexPassiveQuotaSnapshot)},
@@ -162,6 +195,15 @@ func (s *ProviderQuotaQueryService) ValidateScriptPreset(
 }
 
 func (s *ProviderQuotaQueryService) QueryQuota(
+	queryType string,
+	apiURL string,
+	apiKey string,
+	queryConfig *ProviderQuotaQueryConfig,
+) *ProviderQuotaQueryResult {
+	return s.cachedQuota(s.requestContext(), queryType, apiURL, apiKey, queryConfig, quotaManual)
+}
+
+func (s *ProviderQuotaQueryService) requestQuota(
 	queryType string,
 	apiURL string,
 	apiKey string,
@@ -207,8 +249,20 @@ func (s *ProviderQuotaQueryService) QueryQuota(
 	return result
 }
 
+func extendedPlanProvider(kind ProviderQuotaQueryType) string {
+	switch kind {
+	case "token_plan_mimo", "token_plan_zhipu_team", "token_plan_volcengine", "token_plan_zenmux", "token_plan_opencode_go", "token_plan_ollama_cloud", "token_plan_command_code", "token_plan_openkodo":
+		return strings.TrimPrefix(string(kind), "token_plan_")
+	}
+	return ""
+}
+
 func normalizeProviderQuotaQueryType(value string) ProviderQuotaQueryType {
-	switch ProviderQuotaQueryType(strings.TrimSpace(strings.ToLower(value))) {
+	kind := ProviderQuotaQueryType(strings.TrimSpace(strings.ToLower(value)))
+	if extendedPlanProvider(kind) != "" {
+		return kind
+	}
+	switch kind {
 	case ProviderQuotaQueryTypeBalance:
 		return ProviderQuotaQueryTypeBalance
 	case ProviderQuotaQueryTypeCustom:
@@ -269,6 +323,14 @@ func sanitizeProviderQuotaQueryConfigForTemplate(config *ProviderQuotaQueryConfi
 		return
 	}
 
+	if config.TemplateType != "token_plan" || config.TokenPlanProvider != "volcengine" {
+		config.AccessKeyID = ""
+		config.SecretAccessKey = ""
+	}
+	if config.TemplateType != "token_plan" || config.TokenPlanProvider != "zhipu_team" {
+		config.TeamOrganizationID = ""
+		config.TeamProjectID = ""
+	}
 	switch ProviderQuotaTemplateType(strings.TrimSpace(strings.ToLower(config.TemplateType))) {
 	case ProviderQuotaTemplateTypeBalance:
 		config.Code = ""
@@ -283,8 +345,10 @@ func sanitizeProviderQuotaQueryConfigForTemplate(config *ProviderQuotaQueryConfi
 		config.APIKey = ""
 	case ProviderQuotaTemplateTypeTokenPlan:
 		config.Code = ""
-		config.APIKey = ""
-		config.BaseURL = ""
+		if config.TokenPlanProvider != "zenmux" {
+			config.APIKey = ""
+			config.BaseURL = ""
+		}
 		config.AccessToken = ""
 		config.UserID = ""
 		if config.TokenPlanProvider == "" {
@@ -307,6 +371,9 @@ func normalizeProviderQuotaTimeout(timeoutSeconds int) int {
 }
 
 func queryTypeToProviderQuotaTemplateType(queryType ProviderQuotaQueryType) ProviderQuotaTemplateType {
+	if extendedPlanProvider(queryType) != "" {
+		return ProviderQuotaTemplateTypeTokenPlan
+	}
 	switch queryType {
 	case ProviderQuotaQueryTypeBalance:
 		return ProviderQuotaTemplateTypeBalance
@@ -326,6 +393,9 @@ func queryTypeToProviderQuotaTemplateType(queryType ProviderQuotaQueryType) Prov
 }
 
 func tokenPlanProviderFromQueryType(queryType ProviderQuotaQueryType) string {
+	if provider := extendedPlanProvider(queryType); provider != "" {
+		return provider
+	}
 	switch queryType {
 	case ProviderQuotaQueryTypeTokenPlanGLM:
 		return "glm"
@@ -396,7 +466,11 @@ func resolveProviderQuotaQueryTargetBaseURL(queryType ProviderQuotaQueryType, ap
 		return extractProviderQuotaQueryOrigin(apiURL)
 	}
 
-	normalizedURL := strings.ToLower(strings.TrimSpace(apiURL))
+	parsed, _ := extractProviderQuotaQueryURL(apiURL)
+	host := ""
+	if parsed != nil {
+		host = strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
+	}
 
 	switch queryType {
 	case ProviderQuotaQueryTypeTokenPlanGLM:
@@ -406,9 +480,12 @@ func resolveProviderQuotaQueryTargetBaseURL(queryType ProviderQuotaQueryType, ap
 		}
 		return glmQuotaHostIntl
 	case ProviderQuotaQueryTypeTokenPlanKimi:
+		if host == "api.kimi.ai" || strings.HasSuffix(host, ".api.kimi.ai") {
+			return "https://api.kimi.ai"
+		}
 		return "https://api.kimi.com"
 	case ProviderQuotaQueryTypeTokenPlanMiniMax:
-		if strings.Contains(normalizedURL, "minimax.io") {
+		if host == "minimax.io" || strings.HasSuffix(host, ".minimax.io") {
 			return "https://api.minimax.io"
 		}
 		return "https://api.minimaxi.com"
@@ -418,19 +495,29 @@ func resolveProviderQuotaQueryTargetBaseURL(queryType ProviderQuotaQueryType, ap
 }
 
 func resolveProviderQuotaBalanceTarget(baseURL string) (providerQuotaBalanceTarget, error) {
-	normalized := strings.ToLower(strings.TrimSpace(baseURL))
+	parsed, ok := extractProviderQuotaQueryURL(baseURL)
+	if !ok || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+		return providerQuotaBalanceTarget{}, fmt.Errorf("无效的余额查询地址")
+	}
+	host := strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
+	matches := func(domain string) bool { return host == domain || strings.HasSuffix(host, "."+domain) }
 	switch {
-	case strings.Contains(normalized, "api.deepseek.com"):
+	case matches("api.xiaomimimo.com"):
+		return providerQuotaBalanceTarget{"mimo", "https://api.xiaomimimo.com"}, nil
+	case strings.HasPrefix(strings.ToLower(strings.TrimSpace(baseURL)), "https://") && (matches("88api.ai") || matches("88api.net")):
+		return providerQuotaBalanceTarget{"88api", "https://" + parsed.Host}, nil
+
+	case matches("api.deepseek.com"):
 		return providerQuotaBalanceTarget{Provider: "deepseek", BaseURL: "https://api.deepseek.com"}, nil
-	case strings.Contains(normalized, "api.stepfun.ai"), strings.Contains(normalized, "api.stepfun.com"):
+	case matches("api.stepfun.ai"), matches("api.stepfun.com"):
 		return providerQuotaBalanceTarget{Provider: "stepfun", BaseURL: "https://api.stepfun.com"}, nil
-	case strings.Contains(normalized, "api.siliconflow.cn"):
+	case matches("api.siliconflow.cn"):
 		return providerQuotaBalanceTarget{Provider: "siliconflow", BaseURL: "https://api.siliconflow.cn"}, nil
-	case strings.Contains(normalized, "api.siliconflow.com"):
+	case matches("api.siliconflow.com"):
 		return providerQuotaBalanceTarget{Provider: "siliconflow", BaseURL: "https://api.siliconflow.com"}, nil
-	case strings.Contains(normalized, "openrouter.ai"):
+	case matches("openrouter.ai"):
 		return providerQuotaBalanceTarget{Provider: "openrouter", BaseURL: "https://openrouter.ai"}, nil
-	case strings.Contains(normalized, "api.novita.ai"):
+	case matches("api.novita.ai"):
 		return providerQuotaBalanceTarget{Provider: "novita", BaseURL: "https://api.novita.ai"}, nil
 	default:
 		return providerQuotaBalanceTarget{}, fmt.Errorf("暂不支持当前 Base URL 的官方余额查询")
@@ -443,6 +530,12 @@ func (s *ProviderQuotaQueryService) queryQuotaByType(
 	apiKey string,
 	queryConfig *ProviderQuotaQueryConfig,
 ) ([]ProviderQuotaQueryItem, error) {
+	if provider := extendedPlanProvider(queryType); provider != "" {
+		if queryConfig == nil {
+			queryConfig = &ProviderQuotaQueryConfig{}
+		}
+		return s.queryExtendedPlan(provider, baseURL, apiKey, queryConfig)
+	}
 	switch queryType {
 	case ProviderQuotaQueryTypeBalance:
 		return s.queryBalanceQuota(baseURL, apiKey)
@@ -475,6 +568,8 @@ func (s *ProviderQuotaQueryService) queryBalanceQuota(baseURL string, apiKey str
 	}
 
 	switch target.Provider {
+	case "mimo", "88api":
+		return s.queryExtraBalance(target, trimmedKey)
 	case "deepseek":
 		return s.queryDeepSeekBalance(trimmedKey)
 	case "stepfun":
@@ -814,7 +909,7 @@ func (s *ProviderQuotaQueryService) sendScriptRequest(
 	}
 	defer resp.Body.Close()
 
-	responseBody, readErr := io.ReadAll(resp.Body)
+	responseBody, readErr := io.ReadAll(io.LimitReader(resp.Body, (4<<20)+1))
 	if readErr != nil {
 		return nil, fmt.Errorf("读取额度查询响应失败: %w", readErr)
 	}
@@ -1069,6 +1164,9 @@ func buildProviderQuotaInvalidItem(label string, invalidMessage string, extra st
 }
 
 func buildProviderQuotaAuthFailureItems(label string, status int) []ProviderQuotaQueryItem {
+	if status == 403 {
+		return []ProviderQuotaQueryItem{buildProviderQuotaInvalidItem(label, "官方余额查询权限不足 (HTTP 403)", "")}
+	}
 	return []ProviderQuotaQueryItem{
 		buildProviderQuotaInvalidItem(
 			label,
@@ -1096,7 +1194,7 @@ func (s *ProviderQuotaQueryService) queryDeepSeekBalance(apiKey string) ([]Provi
 		return buildProviderQuotaAuthFailureItems("DeepSeek", status), nil
 	}
 	if status < 200 || status >= 300 {
-		return nil, fmt.Errorf("官方余额查询失败 (HTTP %d): %s", status, truncateText(string(body), 512))
+		return nil, fmt.Errorf("官方余额查询失败 (HTTP %d)", status)
 	}
 
 	payload, err := decodeProviderQuotaJSONMap(body)
@@ -1104,10 +1202,7 @@ func (s *ProviderQuotaQueryService) queryDeepSeekBalance(apiKey string) ([]Provi
 		return nil, fmt.Errorf("解析 DeepSeek 余额响应失败: %w", err)
 	}
 
-	isAvailable, hasAvailable := boolFromAny(payload["is_available"])
-	if !hasAvailable {
-		isAvailable = true
-	}
+	hasFunds := false
 
 	infos, ok := payload["balance_infos"].([]any)
 	if !ok || len(infos) == 0 {
@@ -1124,19 +1219,33 @@ func (s *ProviderQuotaQueryService) queryDeepSeekBalance(apiKey string) ([]Provi
 		if currency == "" {
 			currency = "CNY"
 		}
-		remaining := clampNonNegativeFloat(floatFromAny(info["total_balance"]))
+		amount, valid := quotaAmount(info["total_balance"])
+		if !valid {
+			return nil, fmt.Errorf("余额字段 total_balance 缺失或无效")
+		}
+		remaining := clampNonNegativeFloat(amount)
+		hasFunds = hasFunds || remaining > 0
 		items = append(items, ProviderQuotaQueryItem{
 			Key:       buildProviderQuotaItemFallbackKey(currency, index, string(ProviderQuotaTemplateTypeBalance)),
 			Label:     currency,
 			Used:      0,
 			Total:     remaining,
-			Active:    isAvailable && remaining > 0,
+			Active:    true,
 			ValueMode: string(ProviderQuotaValueModeCurrency),
 			Unit:      currency,
 		})
 	}
 	if len(items) == 0 {
 		return nil, fmt.Errorf("DeepSeek 余额响应未返回可展示的数据")
+	}
+	if hasFunds {
+		funded := items[:0]
+		for _, it := range items {
+			if it.Total > 0 {
+				funded = append(funded, it)
+			}
+		}
+		items = funded
 	}
 	return items, nil
 }
@@ -1159,20 +1268,24 @@ func (s *ProviderQuotaQueryService) queryStepFunBalance(apiKey string) ([]Provid
 		return buildProviderQuotaAuthFailureItems("StepFun", status), nil
 	}
 	if status < 200 || status >= 300 {
-		return nil, fmt.Errorf("官方余额查询失败 (HTTP %d): %s", status, truncateText(string(body), 512))
+		return nil, fmt.Errorf("官方余额查询失败 (HTTP %d)", status)
 	}
 
 	payload, err := decodeProviderQuotaJSONMap(body)
 	if err != nil {
 		return nil, fmt.Errorf("解析 StepFun 余额响应失败: %w", err)
 	}
-	remaining := clampNonNegativeFloat(floatFromAny(payload["balance"]))
+	amount, valid := quotaAmount(payload["balance"])
+	if !valid {
+		return nil, fmt.Errorf("余额字段 balance 缺失或无效")
+	}
+	remaining := clampNonNegativeFloat(amount)
 	return []ProviderQuotaQueryItem{{
 		Key:       "balance",
 		Label:     "StepFun",
 		Used:      0,
 		Total:     remaining,
-		Active:    remaining > 0,
+		Active:    true,
 		ValueMode: string(ProviderQuotaValueModeCurrency),
 		Unit:      "CNY",
 	}}, nil
@@ -1196,7 +1309,7 @@ func (s *ProviderQuotaQueryService) querySiliconFlowBalance(baseURL string, apiK
 		return buildProviderQuotaAuthFailureItems("SiliconFlow", status), nil
 	}
 	if status < 200 || status >= 300 {
-		return nil, fmt.Errorf("官方余额查询失败 (HTTP %d): %s", status, truncateText(string(body), 512))
+		return nil, fmt.Errorf("官方余额查询失败 (HTTP %d)", status)
 	}
 
 	payload, err := decodeProviderQuotaJSONMap(body)
@@ -1207,13 +1320,17 @@ func (s *ProviderQuotaQueryService) querySiliconFlowBalance(baseURL string, apiK
 	if !ok {
 		return nil, fmt.Errorf("SiliconFlow 余额响应缺少 data 字段")
 	}
-	remaining := clampNonNegativeFloat(floatFromAny(data["totalBalance"]))
+	amount, valid := quotaAmount(data["totalBalance"])
+	if !valid {
+		return nil, fmt.Errorf("余额字段 totalBalance 缺失或无效")
+	}
+	remaining := clampNonNegativeFloat(amount)
 	return []ProviderQuotaQueryItem{{
 		Key:       "balance",
 		Label:     "SiliconFlow",
 		Used:      0,
 		Total:     remaining,
-		Active:    remaining > 0,
+		Active:    true,
 		ValueMode: string(ProviderQuotaValueModeCurrency),
 		Unit:      "CNY",
 	}}, nil
@@ -1234,10 +1351,13 @@ func (s *ProviderQuotaQueryService) queryOpenRouterBalance(apiKey string) ([]Pro
 		return nil, err
 	}
 	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+		if status == 403 {
+			return s.queryExtraBalance(providerQuotaBalanceTarget{"OpenRouter", "https://openrouter.ai"}, apiKey)
+		}
 		return buildProviderQuotaAuthFailureItems("OpenRouter", status), nil
 	}
 	if status < 200 || status >= 300 {
-		return nil, fmt.Errorf("官方余额查询失败 (HTTP %d): %s", status, truncateText(string(body), 512))
+		return nil, fmt.Errorf("官方余额查询失败 (HTTP %d)", status)
 	}
 
 	payload, err := decodeProviderQuotaJSONMap(body)
@@ -1248,18 +1368,20 @@ func (s *ProviderQuotaQueryService) queryOpenRouterBalance(apiKey string) ([]Pro
 	if !ok {
 		data = payload
 	}
-	total := clampNonNegativeFloat(floatFromAny(data["total_credits"]))
-	used := clampNonNegativeFloat(floatFromAny(data["total_usage"]))
+	total, okTotal := quotaAmount(data["total_credits"])
+	used, okUsed := quotaAmount(data["total_usage"])
+	if !okTotal || !okUsed || total < 0 || used < 0 {
+		return nil, fmt.Errorf("OpenRouter 余额字段缺失或无效")
+	}
 	if total <= 0 && used > 0 {
 		total = used
 	}
-	active := total-used > 0
 	return []ProviderQuotaQueryItem{{
 		Key:       "balance",
 		Label:     "OpenRouter",
 		Used:      used,
 		Total:     total,
-		Active:    active,
+		Active:    true,
 		ValueMode: string(ProviderQuotaValueModeCurrency),
 		Unit:      "USD",
 	}}, nil
@@ -1283,20 +1405,24 @@ func (s *ProviderQuotaQueryService) queryNovitaBalance(apiKey string) ([]Provide
 		return buildProviderQuotaAuthFailureItems("Novita AI", status), nil
 	}
 	if status < 200 || status >= 300 {
-		return nil, fmt.Errorf("官方余额查询失败 (HTTP %d): %s", status, truncateText(string(body), 512))
+		return nil, fmt.Errorf("官方余额查询失败 (HTTP %d)", status)
 	}
 
 	payload, err := decodeProviderQuotaJSONMap(body)
 	if err != nil {
 		return nil, fmt.Errorf("解析 Novita 余额响应失败: %w", err)
 	}
-	remaining := clampNonNegativeFloat(floatFromAny(payload["availableBalance"]) / 10000)
+	amount, valid := quotaAmount(payload["availableBalance"])
+	if !valid {
+		return nil, fmt.Errorf("余额字段 availableBalance 缺失或无效")
+	}
+	remaining := clampNonNegativeFloat(amount / 10000)
 	return []ProviderQuotaQueryItem{{
 		Key:       "balance",
 		Label:     "Novita AI",
 		Used:      0,
 		Total:     remaining,
-		Active:    remaining > 0,
+		Active:    true,
 		ValueMode: string(ProviderQuotaValueModeCurrency),
 		Unit:      "USD",
 	}}, nil
@@ -1392,6 +1518,9 @@ func (s *ProviderQuotaQueryService) queryGLMQuota(baseURL string, apiKey string)
 
 	if success, ok := payload["success"].(bool); ok && !success {
 		message := strings.TrimSpace(stringFromAny(payload["msg"]))
+		if glmWithoutPlan(message) {
+			return s.queryExtraBalance(providerQuotaBalanceTarget{"GLM", baseURL}, apiKey)
+		}
 		if message == "" {
 			message = "未知错误"
 		}
@@ -1502,12 +1631,12 @@ func parseGLMTokenPlanLimits(limits []any) []ProviderQuotaQueryItem {
 // resolveGLMQuotaUsage 计算单个额度窗口的已用 / 总量。
 // 有完整的 currentValue / usage 时按实际数值；否则按百分比折算，0% 也视为有效窗口（新 key 尚未使用）。
 func resolveGLMQuotaUsage(limitItem map[string]any) (float64, float64, bool) {
-	if total, ok := floatFromAnyOk(limitItem["usage"]); ok && total > 0 {
-		if used, ok := floatFromAnyOk(limitItem["currentValue"]); ok {
+	if total, ok := quotaAmount(limitItem["usage"]); ok && total > 0 {
+		if used, ok := quotaAmount(limitItem["currentValue"]); ok {
 			return used, total, true
 		}
 	}
-	if percentage, ok := floatFromAnyOk(limitItem["percentage"]); ok {
+	if percentage, ok := quotaAmount(limitItem["percentage"]); ok {
 		return percentage, 100, true
 	}
 	return 0, 0, false
@@ -1706,48 +1835,31 @@ func (s *ProviderQuotaQueryService) queryKimiQuota(baseURL string, apiKey string
 		return nil, fmt.Errorf("解析 Kimi Token Plan 响应失败: %w", err)
 	}
 
-	items := make([]ProviderQuotaQueryItem, 0, 2)
-	if limits, ok := payload["limits"].([]any); ok {
-		for _, rawLimit := range limits {
-			limitItem, ok := rawLimit.(map[string]any)
-			if !ok {
-				continue
-			}
-			detail, ok := limitItem["detail"].(map[string]any)
-			if !ok {
-				continue
-			}
-			total := floatFromAny(detail["limit"])
-			remaining := floatFromAny(detail["remaining"])
-			if total <= 0 {
-				continue
-			}
-			items = append(items, ProviderQuotaQueryItem{
-				Key:       "five_hour",
-				Used:      clampNonNegativeFloat(total - remaining),
-				Total:     clampNonNegativeFloat(total),
-				NextReset: isoTimeFromAny(detail["resetTime"]),
-				Active:    true,
-				ValueMode: string(ProviderQuotaValueModeCount),
-			})
+	items := make([]ProviderQuotaQueryItem, 0, 4)
+	seen := map[string]bool{}
+	addCount := func(key string, m map[string]any) {
+		total, ok := quotaAmount(m["limit"])
+		remaining, valid := quotaAmount(m["remaining"])
+		if !ok || !valid || total <= 0 || remaining < 0 || seen[key] {
+			return
+		}
+		items = append(items, planRow(key, total-remaining, total, "", nil, m["resetTime"]))
+		seen[key] = true
+	}
+	limits, _ := payload["limits"].([]any)
+	for _, v := range limits {
+		addCount("five_hour", planObject(planObject(v)["detail"]))
+	}
+	addCount("weekly", planObject(payload["usage"]))
+	// 新旧接口同时返回时，旧套餐的比例可能是占位零值。
+	usages := planObject(payload["usages"])
+	for _, pair := range [][2]string{{"limit_5h", "five_hour"}, {"limit_7d", "weekly"}, {"limit_month_total", "kimi_month_total"}, {"limit_month_code", "kimi_month_code"}} {
+		entry := planObject(usages[pair[0]])
+		ratio, ok := quotaAmount(entry["used_ratio"])
+		if !seen[pair[1]] && ok && ratio >= 0 {
+			items = append(items, planRow(pair[1], ratio*100, 100, "%", nil, entry["reset_time"]))
 		}
 	}
-
-	if usage, ok := payload["usage"].(map[string]any); ok {
-		total := floatFromAny(usage["limit"])
-		remaining := floatFromAny(usage["remaining"])
-		if total > 0 {
-			items = append(items, ProviderQuotaQueryItem{
-				Key:       "weekly",
-				Used:      clampNonNegativeFloat(total - remaining),
-				Total:     clampNonNegativeFloat(total),
-				NextReset: isoTimeFromAny(usage["resetTime"]),
-				Active:    true,
-				ValueMode: string(ProviderQuotaValueModeCount),
-			})
-		}
-	}
-
 	if len(items) == 0 {
 		return nil, fmt.Errorf("Kimi Token Plan 未返回可展示的额度窗口")
 	}
@@ -1807,13 +1919,24 @@ func (s *ProviderQuotaQueryService) queryMiniMaxQuota(baseURL string, apiKey str
 	}
 
 	item, ok := modelRemains[0].(map[string]any)
+	for _, entry := range modelRemains {
+		if m, valid := entry.(map[string]any); valid && m["model_name"] == "general" {
+			item, ok = m, true
+			break
+		}
+	}
+	if name := stringFromAny(item["model_name"]); name != "" && name != "general" {
+		ok = false
+	}
 	if !ok {
 		return nil, fmt.Errorf("MiniMax Token Plan 响应格式无效")
 	}
 
 	items := make([]ProviderQuotaQueryItem, 0, 2)
-	intervalTotal := floatFromAny(item["current_interval_total_count"])
-	intervalRemaining := floatFromAny(item["current_interval_usage_count"])
+	intervalTotal, intervalRemaining, err := miniMaxWindow(item, "interval")
+	if err != nil {
+		return nil, err
+	}
 	if intervalTotal > 0 {
 		items = append(items, ProviderQuotaQueryItem{
 			Key:       "five_hour",
@@ -1825,8 +1948,10 @@ func (s *ProviderQuotaQueryService) queryMiniMaxQuota(baseURL string, apiKey str
 		})
 	}
 
-	weeklyTotal := floatFromAny(item["current_weekly_total_count"])
-	weeklyRemaining := floatFromAny(item["current_weekly_usage_count"])
+	weeklyTotal, weeklyRemaining, err := miniMaxWindow(item, "weekly")
+	if err != nil {
+		return nil, err
+	}
 	if weeklyTotal > 0 {
 		items = append(items, ProviderQuotaQueryItem{
 			Key:       "weekly",
@@ -1862,17 +1987,25 @@ func (s *ProviderQuotaQueryService) sendJSONRequest(
 		req.Header.Set(key, value)
 	}
 
-	resp, err := s.client.Do(req)
+	client := *s.client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
 	if err != nil {
+		if e, ok := err.(*url.Error); ok {
+			err = e.Err
+		}
 		return nil, 0, fmt.Errorf("请求上游额度接口失败: %w", err)
 	}
 	defer resp.Body.Close()
 
-	responseBody, readErr := io.ReadAll(resp.Body)
+	responseBody, readErr := io.ReadAll(io.LimitReader(resp.Body, (4<<20)+1))
 	if readErr != nil {
 		return nil, resp.StatusCode, fmt.Errorf("读取上游额度响应失败: %w", readErr)
 	}
 
+	if len(responseBody) > 4<<20 {
+		return nil, resp.StatusCode, fmt.Errorf("额度响应超过限制")
+	}
 	return responseBody, resp.StatusCode, nil
 }
 

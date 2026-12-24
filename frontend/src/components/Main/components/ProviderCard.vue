@@ -1,3 +1,12 @@
+<!--
+@name: 供应商卡片
+@Descripttion: 展示供应商状态、额度、用量和常用操作。
+@version: 1.0.0
+@Author: sm
+@Date: 2026-12-24 10:46:59
+@LastEditTime: 2026-12-24 10:46:59
+@FilePath: frontend/src/components/Main/components/ProviderCard.vue
+-->
 <template>
   <article
     :data-provider-id="viewModel.card.id"
@@ -548,7 +557,7 @@
                 class="card-performance-quotas"
               >
                 <span
-                  v-for="item in progressQuotaItems"
+                  v-for="{ item, width, text, pace } in visibleQuotaRows"
                   :key="item.key"
                   :class="['card-quota-item', `card-quota-item--${item.key}`, quotaProgressClass(item), { 'card-quota-item--estimated': isQuotaEstimated(item) }]"
                   :title="quotaTooltip(item)"
@@ -560,18 +569,34 @@
                     :aria-label="item.label"
                     aria-valuemin="0"
                     aria-valuemax="100"
-                    :aria-valuenow="Math.round(quotaProgressWidth(item))"
-                    :aria-valuetext="quotaUsagePercent(item)"
+                    :aria-valuenow="Math.round(width)"
+                    :aria-valuetext="text"
                   >
                     <span
                       class="quota-progress-fill"
                       :class="quotaProgressClass(item)"
-                      :style="{ width: `${quotaProgressWidth(item)}%` }"
+                      :style="{ width: `${width}%` }"
+                    ></span>
+                    <span
+                      v-if="pace?.marker !== undefined"
+                      class="quota-pace-marker"
+                      :style="{ left: `${pace.marker}%` }"
+                      aria-hidden="true"
                     ></span>
                   </span>
-                  <span class="quota-usage-percent">{{ quotaUsagePercent(item) }}</span>
+                  <span class="quota-usage-percent">{{ t(`quotaPresentation.${quotaDisplay}`) }} {{ text }}</span>
+                  <QuotaPaceBadge v-if="pace" :pace="pace" :now="balanceQuotaNow" />
                   <span v-if="quotaCountdownText(item)" class="quota-countdown">{{ quotaCountdownText(item) }}</span>
                 </span>
+                <button
+                  v-if="progressQuotaItems.length > 2"
+                  class="quota-expand"
+                  type="button"
+                  :aria-expanded="quotaExpanded"
+                  @click.stop="quotaExpanded = !quotaExpanded"
+                >
+                  {{ quotaExpanded ? t('quotaPresentation.collapse') : t('quotaPresentation.expand', { count: progressQuotaItems.length }) }}
+                </button>
                 <span
                   v-if="hasRemoteProgressQuotaItems"
                   class="card-balance-quota-panel__meta card-quota-progress-meta"
@@ -816,7 +841,7 @@
           >
             <div class="card-performance-quotas">
               <span
-                v-for="item in progressQuotaItems"
+                v-for="{ item, width, text, pace } in visibleQuotaRows"
                 :key="item.key"
                 :class="['card-quota-item', `card-quota-item--${item.key}`, quotaProgressClass(item), { 'card-quota-item--estimated': isQuotaEstimated(item) }]"
                 :title="quotaTooltip(item)"
@@ -828,18 +853,34 @@
                   :aria-label="item.label"
                   aria-valuemin="0"
                   aria-valuemax="100"
-                  :aria-valuenow="Math.round(quotaProgressWidth(item))"
-                  :aria-valuetext="quotaUsagePercent(item)"
+                  :aria-valuenow="Math.round(width)"
+                  :aria-valuetext="text"
                 >
                   <span
                     class="quota-progress-fill"
                     :class="quotaProgressClass(item)"
-                    :style="{ width: `${quotaProgressWidth(item)}%` }"
+                    :style="{ width: `${width}%` }"
+                  ></span>
+                  <span
+                    v-if="pace?.marker !== undefined"
+                    class="quota-pace-marker"
+                    :style="{ left: `${pace.marker}%` }"
+                    aria-hidden="true"
                   ></span>
                 </span>
-                <span class="quota-usage-percent">{{ quotaUsagePercent(item) }}</span>
+                <span class="quota-usage-percent">{{ t(`quotaPresentation.${quotaDisplay}`) }} {{ text }}</span>
+                <QuotaPaceBadge v-if="pace" :pace="pace" :now="balanceQuotaNow" />
                 <span v-if="quotaCountdownText(item)" class="quota-countdown">{{ quotaCountdownText(item) }}</span>
               </span>
+              <button
+                v-if="progressQuotaItems.length > 2"
+                class="quota-expand"
+                type="button"
+                :aria-expanded="quotaExpanded"
+                @click.stop="quotaExpanded = !quotaExpanded"
+              >
+                {{ quotaExpanded ? t('quotaPresentation.collapse') : t('quotaPresentation.expand', { count: progressQuotaItems.length }) }}
+              </button>
               <span
                 v-if="hasRemoteProgressQuotaItems"
                 class="card-balance-quota-panel__meta card-quota-progress-meta"
@@ -917,7 +958,7 @@
         class="quota-auto-action"
         :title="t('components.main.providers.quotaAutoDisabledHint')"
       >
-        <span class="quota-auto-status">{{ t('components.main.providers.quotaAutoDisabled') }}</span>
+        <span class="quota-auto-status">{{ t(hasEarlyProtection ? 'quotaSetup.protected' : 'components.main.providers.quotaAutoDisabled') }}</span>
         <button type="button" class="quota-auto-button" @click.stop="$emit('temporarily-enable-quota-provider')">
           {{ t('components.main.providers.quotaTemporarilyEnable') }}
         </button>
@@ -932,7 +973,7 @@
           <span></span>
         </label>
         <div v-if="viewModel.card.quotaAutoDisablePaused" class="quota-auto-action quota-auto-action--paused">
-          <span class="quota-auto-status">{{ t('components.main.providers.quotaTemporarilyEnabled') }}</span>
+          <span class="quota-auto-status">{{ t(hasEarlyProtection ? 'quotaSetup.paused' : 'components.main.providers.quotaTemporarilyEnabled') }}</span>
           <button type="button" class="quota-auto-button" @click.stop="$emit('resume-quota-automation')">
             {{ t('components.main.providers.quotaResumeAutomation') }}
           </button>
@@ -1173,7 +1214,9 @@
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch, type CSSProperties } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ProviderCardViewModel, ProviderDragEndPayload, ProviderQuotaDisplayItem, ProviderTab, ResolvedTheme } from '../types'
-import { formatQuotaUsagePercent, getQuotaProgressClass, getQuotaProgressPercent } from '../utils/providerQuotaDisplay'
+import { getQuotaProgressClass } from '../utils/providerQuotaDisplay'
+import { presentQuota, quotaDisplay } from '../utils/quotaPresentation'
+import QuotaPaceBadge from './QuotaPaceBadge.vue'
 import { resolveProviderCardQuotaSectionMode } from '../utils/providerCardQuotaVisibility'
 import {
   calculateProviderQuotaErrorPopoverLayout,
@@ -1250,10 +1293,6 @@ const resolveQuotaCurrencyFormatter = (unit?: string) => {
 }
 
 const quotaProgressClass = (item: ProviderQuotaDisplayItem) => getQuotaProgressClass(item)
-
-const quotaProgressWidth = (item: ProviderQuotaDisplayItem) => getQuotaProgressPercent(item)
-
-const quotaUsagePercent = (item: ProviderQuotaDisplayItem) => formatQuotaUsagePercent(item)
 
 // 会话窗口重置后没有倒计时，显示“待开始”，避免空白被误解为数据缺失
 const quotaCountdownText = (item: ProviderQuotaDisplayItem) => (
@@ -1622,6 +1661,23 @@ const progressQuotaItems = computed(() => (
   ))
 ))
 
+const hasEarlyProtection = computed(() => {
+  const config = props.viewModel.card.providerQuotaQueryConfig
+  return !!(config?.fiveHourThreshold || config?.weeklyThreshold || config?.balanceThreshold)
+})
+
+const quotaExpanded = ref(false)
+watch([() => props.activeTab, () => props.viewModel.card.id], () => { quotaExpanded.value = false })
+
+const visibleQuotaRows = computed(() => {
+  const items = progressQuotaItems.value
+  // 折叠时保留最接近耗尽的两个窗口，避免隐藏已触发保护的周或月限额。
+  const visible = items.length <= 2 || quotaExpanded.value
+    ? items
+    : [...items].sort((a, b) => b.progressRatio - a.progressRatio).slice(0, 2)
+  return visible.map((item) => ({ item, ...presentQuota(item, balanceQuotaNow.value) }))
+})
+
 const balanceQuotaItems = computed(() => (
   props.viewModel.quotaDisplay.filter((item) => isProviderQuotaBalanceItem(item))
 ))
@@ -1693,7 +1749,7 @@ const formatBalanceRemainingValue = (item: ProviderQuotaDisplayItem) => {
   const remaining = getProviderQuotaRemainingValue(item)
   const formatted = new Intl.NumberFormat(locale.value || 'en', {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: remaining > 0 && remaining < 1 ? 6 : 2,
   }).format(remaining)
   return item.unit?.trim() ? `${formatted} ${item.unit.trim()}` : formatted
 }
@@ -1716,7 +1772,16 @@ const balanceQuotaAmountClass = (item: ProviderQuotaDisplayItem) => (
   `card-balance-quota__amount--${getProviderQuotaBalanceTone(item)}`
 )
 
-const quotaItemNote = (item: ProviderQuotaDisplayItem) => getProviderQuotaVisibleNote(item)
+const quotaItemNote = (item: ProviderQuotaDisplayItem) => {
+  const note = getProviderQuotaVisibleNote(item)
+  if (item.key === 'key_limit' && item.unlimited) {
+    return [t('tray.used', { amount: formatQuotaValue(item, item.used) }), note].filter(Boolean).join(' · ')
+  }
+  if (!item.unlimited && item.used >= item.total && !isProviderQuotaErrorItem(item)) {
+    return [t('quotaPresentation.exhausted'), note].filter(Boolean).join(' · ')
+  }
+  return note
+}
 
 watch(
   () => errorQuotaItems.value.map((item) => `${item.key}:${quotaItemNote(item)}`).join('\u0000'),
@@ -1811,7 +1876,7 @@ const quotaTooltip = (item: ProviderQuotaDisplayItem) => {
       label: item.label,
       remaining,
     })
-    return [baseTooltip, refreshErrorMessage, invalidMessage, extra].filter(Boolean).join('\n')
+    return [baseTooltip, quotaItemNote(item)].filter(Boolean).join('\n')
   }
 
   const used = formatQuotaValue(item, item.used)

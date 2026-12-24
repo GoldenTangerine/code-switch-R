@@ -2256,7 +2256,24 @@ const handleBudgetQuotaConfigChange = () => {
   void refreshBudgetQuotaUsage()
 }
 
+let automaticBalance = false
+watch(() => form.apiUrl, (url) => {
+  if (isEditing.value || !props.open) return
+  if (automaticBalance && detectProviderQuotaBalanceProvider(url) !== '88api') {
+    form.providerQuotaQueryConfig = undefined
+    form.providerQuotaQueryType = 'none'
+    automaticBalance = false
+  }
+  if (!form.providerQuotaQueryConfig && form.providerQuotaQueryType === 'none'
+    && detectProviderQuotaBalanceProvider(url) === '88api') {
+    form.providerQuotaQueryConfig = { enabled: true, templateType: 'balance', autoQueryInterval: 5 }
+    form.providerQuotaQueryType = 'balance'
+    automaticBalance = true
+  }
+})
+
 const handleProviderQuotaQueryConfigSave = (nextConfig: VendorForm['providerQuotaQueryConfig']) => {
+  automaticBalance = false
   form.providerQuotaQueryConfig = nextConfig
   form.providerQuotaQueryType = normalizeProviderQuotaQueryType(
     resolveProviderQuotaQueryType(nextConfig, form.providerQuotaQueryType),
@@ -2515,6 +2532,7 @@ const updateOpenCodeTemplateValue = (key: string, value: string) => {
 }
 
 const resetForm = () => {
+  automaticBalance = false
   invalidatePendingModelMappingToggle()
   errors.apiUrl = ''
   errors.providerRef = ''

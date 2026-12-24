@@ -1,3 +1,12 @@
+/**
+ * @name: 供应商卡片样式
+ * @Descripttion: 定义供应商卡片状态、操作和额度显示的亮暗主题样式。
+ * @version: 1.0.0
+ * @Author: sm
+ * @Date: 2026-12-24 10:47:00
+ * @LastEditTime: 2026-12-24 10:47:00
+ * @FilePath: frontend/src/components/Main/styles/provider-card.css
+ */
 .automation-card {
   --provider-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(244, 247, 255, 0.76) 100%);
   --provider-card-bg-active: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 241, 255, 0.9) 100%);
@@ -927,8 +936,22 @@
   border-left: 1px solid var(--provider-separator);
 }
 
+.quota-expand {
+  color: var(--provider-muted-color);
+  font-size: 0.68rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quota-expand:hover,
+.quota-expand:focus-visible {
+  color: var(--provider-title-color);
+  text-decoration: underline;
+}
+
 .card-quota-item {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;

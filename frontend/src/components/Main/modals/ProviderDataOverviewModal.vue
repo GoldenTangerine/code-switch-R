@@ -1,3 +1,12 @@
+<!--
+@name: 供应商数据概览
+@Descripttion: 按供应商显示用量趋势、性能以及共享额度快照。
+@version: 1.0.0
+@Author: sm
+@Date: 2026-12-24 10:53:20
+@LastEditTime: 2026-12-24 10:53:20
+@FilePath: frontend/src/components/Main/modals/ProviderDataOverviewModal.vue
+-->
 <template>
   <InlineModal
     :open="open"
@@ -192,6 +201,7 @@
               <span v-if="quotaItems.length > 0" class="provider-data-panel__legend">{{ t('components.main.providerDataOverview.quotaLegend') }}</span>
             </header>
 
+            <p v-if="quotaNotice" class="provider-data-panel__hint">{{ quotaNotice }}</p>
             <template v-if="quotaItems.length > 0">
               <div ref="quotaChartRef" class="provider-data-chart provider-data-chart--quota"></div>
               <div class="provider-data-quotas">
@@ -239,7 +249,7 @@
                 </article>
               </div>
             </template>
-            <div v-else class="provider-data-panel__empty provider-data-panel__empty--quota">
+            <div v-else-if="!quotaNotice" class="provider-data-panel__empty provider-data-panel__empty--quota">
               <strong>{{ t('components.main.providerDataOverview.quotaEmpty') }}</strong>
               <p>{{ t('components.main.providerDataOverview.quotaEmptyHint') }}</p>
             </div>
@@ -380,6 +390,7 @@ const dailyPoints = ref<ProviderOverviewDayPoint[]>([])
 const performancePoints = ref<ProviderPerformancePoint[]>([])
 const performanceError = ref('')
 const quotaItems = ref<ProviderQuotaSnapshotItem[]>([])
+const quotaNotice = ref('')
 
 const performanceChartRef = ref<HTMLElement | null>(null)
 const costChartRef = ref<HTMLElement | null>(null)
@@ -1165,6 +1176,7 @@ const loadOverview = async () => {
     performancePoints.value = []
     performanceError.value = ''
     quotaItems.value = []
+    quotaNotice.value = ''
     disposeCharts()
     return
   }
@@ -1185,15 +1197,17 @@ const loadOverview = async () => {
     )
       ? resolveProviderQuotaQueryDisplay({
           card: props.provider,
+          providerKind: props.platform,
+          providerID: providerRef,
           now,
           t,
-        }).then((result) => result.items)
+        })
       : resolveProviderQuotaSnapshot({
           card: props.provider,
           platform: props.platform,
           now,
           t,
-        })
+        }).then(items => ({ items, failureMessage: '' }))
 
     const performancePromise = fetchProviderPerformanceTrend15m({
       platform: props.platform,
@@ -1232,7 +1246,10 @@ const loadOverview = async () => {
     })
     performancePoints.value = buildProviderPerformancePoints(performance.points)
     performanceError.value = performance.error
-    quotaItems.value = quotas
+    quotaItems.value = quotas.items
+    quotaNotice.value = quotas.failureMessage && quotas.items.length
+      ? t('components.main.providers.quotaRefreshFailedCached', { reason: quotas.failureMessage })
+      : quotas.failureMessage ?? ''
     lastCountdownTickAt = now
     loading.value = false
 

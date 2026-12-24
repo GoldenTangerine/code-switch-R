@@ -11,6 +11,9 @@
 import { computed, nextTick, onMounted, onUnmounted, proxyRefs, ref } from 'vue'
 import { Call } from '@wailsio/runtime'
 import { useI18n } from 'vue-i18n'
+import QuotaPaceBadge from '../Main/components/QuotaPaceBadge.vue'
+import { isPresentationKey, loadQuotaPresentation, presentQuota, quotaDisplay } from '../Main/utils/quotaPresentation'
+import { getQuotaProgressClass } from '../Main/utils/providerQuotaDisplay'
 import {
   fetchCostSince,
   fetchFiveHourQuotaStatus,
@@ -81,6 +84,11 @@ type CostSinceFetcher = (start: Date) => Promise<number>
 
 type TrayQuotaState = {
   key: string
+  periodStart?: string
+  resetISO?: string
+  queriedAt?: number
+  sampledAt?: number
+  estimate?: string
   title: string
   rawUsed: number
   used: number
@@ -261,6 +269,8 @@ const createCostSinceFetcher = (platform: Platform): CostSinceFetcher => {
   }
 }
 
+const paceNow = ref(Date.now())
+
 const createTrayCard = (platform: Platform, brandName: string, brandIcon: string) => {
   const quotas = ref<TrayQuotaState[]>(budgetQuotaOrder.map((key) => createQuotaState(key)))
   const providerBlocks = ref<TrayProviderBlock[]>([])
@@ -288,6 +298,13 @@ const createTrayCard = (platform: Platform, brandName: string, brandIcon: string
   const providerBlockQuotas = computed(() => (
     providerBlocks.value.flatMap((block) => block.quotas)
   ))
+  const displayedProviderBlocks = computed(() => providerBlocks.value.map((block) => ({
+    ...block,
+    rows: block.quotas.map((quota) => ({
+      quota,
+      progress: quota.displayKind === 'progress' && quota.hasBudget ? presentQuota(quota, paceNow.value) : undefined,
+    })),
+  })))
   const hasSecondPrecisionCountdown = computed(() => (
     shouldUseSecondPrecisionTrayTicker(
       displayMode.value,
@@ -469,10 +486,15 @@ const createTrayCard = (platform: Platform, brandName: string, brandIcon: string
     return createDefaultBudgetQuotaAdjustments()
   }
 
-  const createProviderQuotaState = (item: ProviderQuotaSnapshotItem): TrayQuotaState => {
+  const createProviderQuotaState = (item: ProviderQuotaSnapshotItem, kind: TrayQuotaState['displayKind']): TrayQuotaState => {
     const display = resolveTrayProviderQuotaDisplay(item, t)
     const nextQuota: TrayQuotaState = {
       key: display.key,
+      periodStart: item.periodStart,
+      resetISO: item.resetISO,
+      queriedAt: item.queriedAt,
+      sampledAt: item.sampledAt,
+      estimate: item.estimate,
       title: display.title,
       rawUsed: display.used,
       used: display.used,
@@ -486,7 +508,7 @@ const createTrayCard = (platform: Platform, brandName: string, brandIcon: string
       extra: display.extra,
       invalidMessage: display.invalidMessage,
       source: 'provider',
-      displayKind: display.displayKind,
+      displayKind: kind,
       hasBudget: display.displayKind === 'error' ? false : display.total > 0,
       progressRatio: 0,
       progressPercentLabel: '',
@@ -527,12 +549,7 @@ const createTrayCard = (platform: Platform, brandName: string, brandIcon: string
       providerInitials: getTrayProviderInitials(provider.providerName),
       activeRequests: provider.activeRequests,
       activityStatus: provider.status,
-      quotas: provider.quotas.map((quota) => {
-        const state = createProviderQuotaState(sharedTrayQuotaItem(quota, t, new Date()))
-        state.displayKind = quota.displayKind
-        updateQuotaStaticLabels(state)
-        return state
-      }),
+      quotas: provider.quotas.map((quota) => createProviderQuotaState(sharedTrayQuotaItem(quota, t, new Date()), quota.displayKind)),
       stats: provider.stats ? buildTrayProviderStatsFromStat(provider.stats, currentLocale()) : null,
     }))
   }
@@ -651,7 +668,7 @@ const createTrayCard = (platform: Platform, brandName: string, brandIcon: string
     brandIconSvg,
     quotas,
     visibleQuotas,
-    providerBlocks,
+    providerBlocks: displayedProviderBlocks,
     providerActivityLoaded,
     providerActivityError,
     providerActivityLabel,
@@ -811,6 +828,7 @@ const refreshAllForResetIfDue = () => {
 
 const updateAllDerivedLabels = () => {
   const now = new Date()
+  if (Math.abs(now.getTime() - paceNow.value) >= 30_000) paceNow.value = now.getTime()
   const shouldRefresh = updateItemsAndCollectRefresh(cards.value, (card) => card.updateDerivedLabels(now))
   if (shouldRefresh) {
     refreshAllForResetIfDue()
@@ -904,6 +922,8 @@ const clearStorageRefreshTimer = () => {
 
 const activateTray = () => {
   if (!isTrayWindowActive()) return
+  loadQuotaPresentation()
+  paceNow.value = Date.now()
   if (!refreshLifecycle?.isActive()) lastWindowHeight = 0
   refreshLifecycle?.activate()
   startActivityRefreshTimer()
@@ -942,6 +962,11 @@ const scheduleRefreshAll = () => {
 const handleStorageChange = (event: StorageEvent) => {
   const key = event?.key
   if (!key || !key.startsWith('app-settings-')) return
+  if (isPresentationKey(key)) {
+    loadQuotaPresentation()
+    void resizeToContent()
+    return
+  }
   scheduleRefreshAll()
 }
 
@@ -1114,12 +1139,14 @@ onUnmounted(() => {
               </div>
             </div>
             <div
-              v-for="quota in block.quotas"
+              v-for="{ quota, progress } in block.rows"
               :key="`${card.platform}-${block.providerId}-quota-${quota.key}`"
               class="tray-item"
               :class="{
                 'tray-item--balance': quota.displayKind === 'balance',
+                'tray-item--empty': quota.displayKind === 'balance' && !quota.unlimited && quota.total <= quota.used,
                 'tray-item--error': quota.displayKind === 'error',
+                [getQuotaProgressClass(quota)]: !!progress,
               }"
             >
               <div class="tray-item__header">
@@ -1130,9 +1157,10 @@ onUnmounted(() => {
                 <div class="tray-item__summary">
                   <div class="tray-item__value" :class="{ loading: card.loading }">
                     <template v-if="quota.displayKind === 'balance'">
-                      <span class="tray-remaining">
+                      <span v-if="quota.key === 'key_limit' && quota.unlimited">{{ t('quotaPresentation.keyUsage', { amount: quota.usedLabel }) }}</span>
+                      <span v-else class="tray-remaining">
                         <span class="sr-only">{{ t('tray.remaining', { amount: joinTrayAmountParts(quota.remainingParts) }) }}</span>
-                        <span class="tray-remaining__label" aria-hidden="true">{{ t('tray.remainingLabel') }}</span>
+                        <span class="tray-remaining__label" aria-hidden="true">{{ t(!quota.unlimited && quota.total <= quota.used ? 'quotaPresentation.exhausted' : 'tray.remainingLabel') }}</span>
                         <span class="tray-remaining__amount" aria-hidden="true">
                           <span
                             v-for="(part, index) in quota.remainingParts"
@@ -1153,36 +1181,47 @@ onUnmounted(() => {
                       </svg>
                     </template>
                     <template v-else>
-                      <span>{{ t('tray.used', { amount: quota.usedLabel }) }}</span>
-                      <span class="tray-divider">/</span>
-                      <span>{{ quota.totalLabel }}</span>
+                      <span v-if="quota.unit === '%'">{{ t(`quotaPresentation.${quotaDisplay}`) }}</span>
+                      <template v-else>
+                        <span>{{ quotaDisplay === 'used' ? t('tray.used', { amount: quota.usedLabel }) : t('tray.remaining', { amount: joinTrayAmountParts(quota.remainingParts) }) }}</span>
+                        <span class="tray-divider">/</span>
+                        <span>{{ quota.totalLabel }}</span>
+                      </template>
                     </template>
                   </div>
-                  <span v-if="quota.displayKind === 'progress' && quota.hasBudget" class="tray-item__percent">
-                    {{ quota.progressPercentLabel }}
+                  <span v-if="progress" class="tray-item__percent">
+                    {{ progress.text }}
                   </span>
                 </div>
               </div>
               <div
-                v-if="quota.displayKind === 'progress' && quota.hasBudget"
+                v-if="progress"
                 class="tray-progress"
                 role="progressbar"
                 :aria-label="quota.title"
                 aria-valuemin="0"
                 aria-valuemax="100"
-                :aria-valuenow="Math.round(quota.progressRatio * 100)"
-                :aria-valuetext="quota.progressPercentLabel"
+                :aria-valuenow="Math.round(progress.width)"
+                :aria-valuetext="progress.text"
               >
-                <div class="tray-progress__bar" :style="{ width: `${quota.progressRatio * 100}%` }"></div>
+                <div class="tray-progress__bar" :style="{ width: `${progress.width}%` }"></div>
+                <span
+                  v-if="progress.pace?.marker !== undefined"
+                  class="quota-pace-marker"
+                  :style="{ left: `${progress.pace.marker}%` }"
+                  aria-hidden="true"
+                ></span>
               </div>
               <div
                 v-if="shouldShowTrayProviderQuotaMeta(quota)"
                 class="tray-meta"
               >
+                <QuotaPaceBadge v-if="progress?.pace" :pace="progress.pace" :now="paceNow" />
                 <span v-if="quota.countdownLabel">{{ quota.countdownLabel }}</span>
                 <span v-if="quota.invalidMessage">{{ quota.invalidMessage }}</span>
                 <span v-if="quota.extra">{{ quota.extra }}</span>
               </div>
+              <QuotaPaceBadge v-else-if="progress?.pace" :pace="progress.pace" :now="paceNow" />
             </div>
           </div>
         </div>
@@ -1661,6 +1700,7 @@ onUnmounted(() => {
 }
 
 .tray-progress {
+  position: relative;
   width: 100%;
   height: 8px;
   border-radius: 999px;
@@ -1716,7 +1756,7 @@ onUnmounted(() => {
 }
 
 .tray-remaining__part--amount {
-  color: #fbbf24;
+  color: #059669;
   font-weight: 700;
 }
 
@@ -1743,10 +1783,6 @@ onUnmounted(() => {
   border-radius: 999px;
   background: rgba(239, 68, 68, 0.12);
   color: #dc2626;
-}
-
-:global(html.light) .tray-remaining__part--amount {
-  color: #c2410c;
 }
 
 :global(.dark) .tray-panel {
@@ -1855,8 +1891,29 @@ onUnmounted(() => {
   color: color-mix(in srgb, var(--mac-accent, #0a84ff) 72%, white 28%);
 }
 
-:global(.dark) .tray-remaining__part--amount {
-  color: #fbbf24;
+.tray-item--empty .tray-remaining__part--amount { color: #dc2626; }
+.tray-item.quota-progress--fresh { --quota-tone: #818cf8; }
+.tray-item.quota-progress--steady { --quota-tone: #6366f1; }
+.tray-item.quota-progress--warm { --quota-tone: #f59e0b; }
+.tray-item.quota-progress--hot { --quota-tone: #f97316; }
+.tray-item.quota-progress--critical,
+.tray-item.quota-progress--over { --quota-tone: #ef4444; }
+
+.tray-provider-block .tray-item__percent {
+  color: color-mix(in srgb, var(--quota-tone) 72%, var(--mac-text));
+  font-variant-numeric: tabular-nums;
+}
+
+.tray-provider-block .tray-progress__bar {
+  background: linear-gradient(90deg, var(--quota-tone), color-mix(in srgb, var(--quota-tone) 75%, white));
+}
+.tray-provider-block .tray-item__summary { max-width: 72%; }
+.tray-provider-block .tray-item__value {
+  flex-wrap: wrap;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 
 :global(.dark) .tray-item--error .tray-dot {
@@ -1872,4 +1929,9 @@ onUnmounted(() => {
   background: rgba(244, 63, 94, 0.18);
   color: #fb7185;
 }
+</style>
+
+<style>
+.dark .tray-root .tray-remaining__part--amount { color: #4ade80; }
+.dark .tray-root .tray-item--empty .tray-remaining__part--amount { color: #fb7185; }
 </style>

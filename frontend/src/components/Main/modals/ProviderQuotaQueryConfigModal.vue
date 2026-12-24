@@ -95,6 +95,25 @@
         </section>
 
         <section v-if="!isPassiveTokenPlan" class="provider-quota-query-config-modal__section">
+          <p class="provider-quota-query-config-modal__title">{{ t('quotaSetup.protect') }}</p>
+          <p class="provider-quota-query-config-modal__hint">{{ t('quotaSetup.protectHint') }}</p>
+          <div class="provider-quota-query-config-modal__field-grid">
+            <label class="form-field provider-quota-query-config-modal__field">
+              <span>{{ t('quotaSetup.fiveHourThreshold') }}</span>
+              <input v-model.number="draft.fiveHourThreshold" type="number" min="0" max="100" step="any" class="mac-input" />
+            </label>
+            <label class="form-field provider-quota-query-config-modal__field">
+              <span>{{ t('quotaSetup.weeklyThreshold') }}</span>
+              <input v-model.number="draft.weeklyThreshold" type="number" min="0" max="100" step="any" class="mac-input" />
+            </label>
+            <label class="form-field provider-quota-query-config-modal__field">
+              <span>{{ t('quotaSetup.balanceThreshold') }}</span>
+              <input v-model.number="draft.balanceThreshold" type="number" min="0" step="any" class="mac-input" />
+            </label>
+          </div>
+        </section>
+
+        <section v-if="!isPassiveTokenPlan" class="provider-quota-query-config-modal__section">
           <div class="provider-quota-query-config-modal__section-header">
             <div>
               <p class="provider-quota-query-config-modal__title">
@@ -166,6 +185,26 @@
             >
               <span class="provider-quota-query-config-modal__template-name">{{ provider.label }}</span>
             </button>
+          </div>
+          <div v-if="draft.tokenPlanProvider === 'volcengine'" class="provider-quota-query-config-modal__field-grid">
+            <label class="form-field provider-quota-query-config-modal__field">
+              <span>{{ t('quotaSetup.accessKeyId') }}</span>
+              <input v-model.trim="draft.accessKeyId" type="text" autocomplete="off" class="mac-input" />
+            </label>
+            <label class="form-field provider-quota-query-config-modal__field">
+              <span>{{ t('quotaSetup.secretAccessKey') }}</span>
+              <input v-model.trim="draft.secretAccessKey" type="password" autocomplete="off" class="mac-input" />
+            </label>
+          </div>
+          <div v-if="draft.tokenPlanProvider === 'zhipu_team'" class="provider-quota-query-config-modal__field-grid">
+            <label class="form-field provider-quota-query-config-modal__field">
+              <span>{{ t('quotaSetup.teamOrganizationId') }}</span>
+              <input v-model.trim="draft.teamOrganizationId" type="text" autocomplete="off" class="mac-input" />
+            </label>
+            <label class="form-field provider-quota-query-config-modal__field">
+              <span>{{ t('quotaSetup.teamProjectId') }}</span>
+              <input v-model.trim="draft.teamProjectId" type="text" autocomplete="off" class="mac-input" />
+            </label>
           </div>
         </section>
 
@@ -517,7 +556,7 @@ const templateOptions = computed(() => providerQuotaTemplateTypes.map((value) =>
   label: t(providerQuotaTemplateLabelKeyMap[value]),
   description: t(templateDescriptionKeyMap[value]),
 })))
-const tokenPlanProviders = computed(() => (['glm', 'kimi', 'minimax', 'claude_passive', 'codex_passive'] as ProviderQuotaTokenPlanProvider[]).map((value) => ({
+const tokenPlanProviders = computed(() => (Object.keys(providerQuotaTokenPlanProviderLabelKeyMap) as ProviderQuotaTokenPlanProvider[]).map((value) => ({
   value,
   label: t(providerQuotaTokenPlanProviderLabelKeyMap[value]),
 })))
@@ -530,6 +569,9 @@ const selectedTemplate = computed<ProviderQuotaTemplateType>(() => (
 const isPassiveTokenPlan = computed(() => selectedTemplate.value === 'token_plan'
   && isPassiveProviderQuotaQueryType(tokenPlanProviderToQueryType(draft.tokenPlanProvider)))
 const tokenPlanHintKey = computed(() => {
+  if (draft.tokenPlanProvider === 'volcengine') return 'quotaSetup.volcHint'
+  if (draft.tokenPlanProvider === 'zhipu_team') return 'quotaSetup.teamHint'
+  if (draft.tokenPlanProvider === 'zenmux') return 'quotaSetup.zenHint'
   if (draft.tokenPlanProvider === 'claude_passive') return 'components.main.form.hints.providerQuotaQueryClaudePassive'
   if (draft.tokenPlanProvider === 'codex_passive') return 'components.main.form.hints.providerQuotaQueryCodexPassive'
   return 'components.main.form.hints.providerQuotaQueryTemplateTokenPlan'
@@ -559,9 +601,10 @@ const showScriptSection = computed(() => (
     || selectedTemplate.value === 'newapi'
     || selectedTemplate.value === 'sub2api'
 ))
-const showCredentialsSection = computed(() => showScriptSection.value)
+const isZenMux = computed(() => selectedTemplate.value === 'token_plan' && draft.tokenPlanProvider === 'zenmux')
+const showCredentialsSection = computed(() => showScriptSection.value || isZenMux.value)
 const showBaseUrlField = computed(() => showCredentialsSection.value)
-const showApiKeyField = computed(() => (
+const showApiKeyField = computed(() => isZenMux.value || (
   selectedTemplate.value === 'custom'
     || selectedTemplate.value === 'general'
     || selectedTemplate.value === 'sub2api'
@@ -664,6 +707,13 @@ function applyDraft(nextConfig: ProviderQuotaQueryConfig) {
   draft.apiKey = `${nextConfig.apiKey ?? ''}`
   draft.baseUrl = `${nextConfig.baseUrl ?? ''}`
   draft.accessToken = `${nextConfig.accessToken ?? ''}`
+  draft.accessKeyId = nextConfig.accessKeyId ?? ''
+  draft.secretAccessKey = nextConfig.secretAccessKey ?? ''
+  draft.teamOrganizationId = nextConfig.teamOrganizationId ?? ''
+  draft.teamProjectId = nextConfig.teamProjectId ?? ''
+  draft.fiveHourThreshold = nextConfig.fiveHourThreshold ?? 0
+  draft.weeklyThreshold = nextConfig.weeklyThreshold ?? 0
+  draft.balanceThreshold = nextConfig.balanceThreshold ?? 0
   draft.userId = `${nextConfig.userId ?? ''}`
   draft.tokenPlanProvider = nextConfig.tokenPlanProvider ?? detectedTokenPlanProvider.value ?? 'kimi'
   draft.autoQueryInterval = clampInteger(
@@ -704,6 +754,7 @@ function clampInteger(value: unknown, fallback: number, min: number, max: number
 
 function buildSaveConfig(forceEnable = false): ProviderQuotaQueryConfig {
   const normalized = sanitizeProviderQuotaQueryConfigForSave({
+    ...draft,
     enabled: forceEnable ? true : !!draft.enabled,
     templateType: selectedTemplate.value,
     code: draft.code ?? '',
@@ -725,7 +776,7 @@ function formatTestRemaining(item: { used: number, total: number, unlimited?: bo
   }
   const remaining = Math.max(Number(item.total) - Number(item.used), 0)
   const formatter = new Intl.NumberFormat(undefined, {
-    maximumFractionDigits: remaining >= 100 ? 0 : 2,
+    maximumFractionDigits: remaining > 0 && remaining < 1 ? 6 : 2,
   })
   return `${formatter.format(remaining)}${item.unit ? ` ${item.unit}` : ''}`
 }
@@ -755,6 +806,9 @@ function formatTestItemSummary(item: {
       : `${label}: ${formatTestRemaining(item)}`,
   ]
 
+  if (item.key === 'key_limit' && item.unlimited) {
+    summaryParts.push(t('tray.used', { amount: `${item.used} ${item.unit ?? ''}`.trim() }))
+  }
   if (extra) {
     summaryParts.push(extra)
   }
@@ -772,6 +826,7 @@ function validateCurrentDraft(forceEnable = false): ProviderQuotaQuerySaveValida
 function handleSelectTemplate(templateType: ProviderQuotaTemplateType) {
   const nextConfig = resetProviderQuotaQueryConfigFieldsOnTemplateSwitch(
     {
+      ...draft,
       enabled: !!draft.enabled,
       templateType: draft.templateType,
       code: draft.code ?? '',
@@ -1060,9 +1115,9 @@ async function handleTest() {
     )
     const resultItems = Array.isArray(result.items) ? result.items : []
 
-    if (resultItems.length === 0) {
+    if (!result.success || resultItems.length === 0) {
       showToast(
-        `${t('components.main.form.toast.providerQuotaQueryTestFailed')}: ${result.error || 'No result'}`,
+        `${t('components.main.form.toast.providerQuotaQueryTestFailed')}: ${localizeProviderQuotaMessage(result.error, t) || t('components.main.providers.quotaQueryEmpty')}`,
         'error',
       )
       return

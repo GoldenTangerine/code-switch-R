@@ -1,3 +1,12 @@
+/**
+ * @name: 托盘额度数值格式
+ * @Descripttion: 按币种与额度单位格式化托盘数值并保留小额钱包精度。
+ * @version: 1.0.0
+ * @Author: sm
+ * @Date: 2026-12-24 10:52:21
+ * @LastEditTime: 2026-12-24 10:52:21
+ * @FilePath: frontend/src/components/Tray/trayAmountFormatter.ts
+ */
 import { resolveProviderQuotaCurrencyCode } from '../Main/utils/providerQuotaValueFormat'
 
 export type TrayAmountPart = {
@@ -34,7 +43,7 @@ export const formatTrayCurrencyParts = (
       style: 'currency',
       currency: currencyCode,
       minimumFractionDigits: safeValue >= 1 ? 2 : 4,
-      maximumFractionDigits: safeValue >= 1 ? 2 : 4,
+      maximumFractionDigits: safeValue > 0 && safeValue < 0.0001 ? 6 : safeValue >= 1 ? 2 : 4,
     }).formatToParts(safeValue).map((part) => ({
       role: mapCurrencyPartRole(part.type),
       value: part.value,

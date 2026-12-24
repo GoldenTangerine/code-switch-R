@@ -1,3 +1,12 @@
+/**
+ * @name: 供应商额度快照
+ * @Descripttion: 处理额度标签、倒计时和本地预算快照。
+ * @version: 1.0.0
+ * @Author: sm
+ * @Date: 2026-12-24 10:50:59
+ * @LastEditTime: 2026-12-24 10:50:59
+ * @FilePath: frontend/src/components/Main/utils/providerQuotaSnapshot.ts
+ */
 import type { AutomationCard } from '../../../data/cards'
 import {
   fetchCostByProvider,
@@ -28,6 +37,8 @@ export const providerQuotaLabelKeyMap: Record<string, string> = {
   daily: 'components.main.providers.quotaDaily',
   weekly: 'components.main.providers.quotaWeekly',
   monthly: 'components.main.providers.quotaMonthly',
+  kimi_month_total: 'quotaSetup.monthTotal',
+  kimi_month_code: 'quotaSetup.monthCode',
   total: 'components.main.providers.quotaTotal',
 }
 

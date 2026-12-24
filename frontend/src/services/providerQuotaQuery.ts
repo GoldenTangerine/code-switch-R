@@ -1,3 +1,12 @@
+/**
+ * @name: 额度设置与状态
+ * @Descripttion: 管理应用设置及供应商额度刷新策略。
+ * @version: 1.0.0
+ * @Author: sm
+ * @Date: 2026-12-24 10:44:40
+ * @LastEditTime: 2026-12-24 10:44:40
+ * @FilePath: frontend/src/services/providerQuotaQuery.ts
+ */
 import { Call } from '@wailsio/runtime'
 import {
   resolveProviderQuotaQueryType,
@@ -16,6 +25,7 @@ export type ProviderQuotaQueryItem = {
   total: number
   unlimited?: boolean
   nextReset?: string
+  periodStart?: string
   active?: boolean
   isValid?: boolean
   valueMode?: 'currency' | 'count'
@@ -78,8 +88,9 @@ export async function validateProviderQuotaScriptPreset(
 export const checkProviderQuota = (
   kind: string,
   providerID: string,
+  manual = false,
 ): Promise<ProviderQuotaAutomationResult> => Call.ByName(
-  `${PROVIDER_QUOTA_AUTOMATION_SERVICE}.CheckProviderQuota`,
+  `${PROVIDER_QUOTA_AUTOMATION_SERVICE}.${manual ? 'CheckProviderQuota' : 'CheckProviderQuotaAutomatically'}`,
   kind,
   providerID,
 )

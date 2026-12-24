@@ -1,3 +1,12 @@
+/**
+ * @name: 额度设置与状态
+ * @Descripttion: 管理应用设置及供应商额度刷新策略。
+ * @version: 1.0.0
+ * @Author: sm
+ * @Date: 2026-12-24 10:44:40
+ * @LastEditTime: 2026-12-24 10:44:40
+ * @FilePath: services/appsettings.go
+ */
 package services
 
 import (
@@ -118,6 +127,7 @@ type AppSettings struct {
 	ProviderQuotaQueryPresetCodes    map[string]string                        `json:"provider_quota_query_preset_codes,omitempty"`
 	ProviderQuotaQueryPresets        map[string]ProviderQuotaQueryPresetGroup `json:"provider_quota_query_presets,omitempty"`
 	ProviderQuotaAutoDisableEnabled  bool                                     `json:"provider_quota_auto_disable_enabled"`
+	ProviderQuotaManualOnly          bool                                     `json:"provider_quota_manual_only"`
 	QuotaRecoveryIntervalSeconds     int                                      `json:"provider_quota_recovery_interval_seconds"`
 	QuotaRecoveryNotifyEnabled       bool                                     `json:"provider_quota_recovery_notify_enabled"`
 	CaptureRequestLogPayload         bool                                     `json:"capture_request_log_payload"`

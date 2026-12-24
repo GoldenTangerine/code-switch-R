@@ -125,6 +125,9 @@ export type ProviderQuotaDisplayItem = {
   progressRatio: number
   countdownLabel: string
   nextReset: Date | null
+  periodStart?: string
+  resetISO?: string
+  isWallet?: boolean
   queriedAt?: number
   valueMode?: 'currency' | 'count'
   unit?: string
