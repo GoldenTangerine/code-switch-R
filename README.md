@@ -47,14 +47,14 @@
 
 ### 1. 下载安装
 
-Windows 和 macOS 安装包从 [Releases](https://github.com/GoldenTangerine/code-switch-R/releases) 下载。Linux 安装包在 [Build Linux](https://github.com/GoldenTangerine/code-switch-R/actions/workflows/linux.yml) 成功运行的 Artifacts 中下载，需登录 GitHub。文件名中的 `vX.X.X` 为版本号。
+Windows、macOS 和 Linux 安装包从 [Releases](https://github.com/GoldenTangerine/code-switch-R/releases) 下载。文件名中的 `vX.X.X` 为版本号。
 
 | 系统 | 推荐下载 |
 |------|---------|
 | Windows | `CodeSwitch-vX.X.X-amd64-installer.exe` |
 | macOS 12+ (Apple Silicon) | `CodeSwitch-vX.X.X-macos-arm64.zip` |
 | macOS 12+ (Intel) | `CodeSwitch-vX.X.X-macos-amd64.zip` |
-| Linux (x86_64) | 解压 `linux-amd64`，选择 AppImage、DEB 或 RPM |
+| Linux (x86_64) | `CodeSwitch-vX.X.X.AppImage`、`CodeSwitch.deb` 或 `CodeSwitch.rpm` |
 
 ### 2. 添加供应商
 
@@ -383,9 +383,9 @@ VITE_SETTINGS_PERSIST_DEBOUNCE_MS=300
 
 ### 构建发布
 
-推送 `v*` 标签时，GitHub Actions 只自动打包并发布 macOS 和 Windows。
+推送 `v*` 标签时，GitHub Actions 自动打包并发布 macOS、Windows 和 Linux。
 
-如需 Linux 安装包，进入 [Actions → Build Linux](https://github.com/GoldenTangerine/code-switch-R/actions/workflows/linux.yml)，点击 **Run workflow**。默认构建所选分支。要构建已有版本，保留 `main` 并在 `tag` 中填写版本标签，例如 `v2.12.9`。完成后从该次运行的 **Artifacts → linux-amd64** 下载三种安装包和对应的 SHA256 校验文件。手动构建不会创建或修改 Release。
+如需单独打包 Linux，进入 [Actions → Build Linux](https://github.com/GoldenTangerine/code-switch-R/actions/workflows/linux.yml)，点击 **Run workflow**。默认构建所选分支。要构建已有版本，保留 `main` 并在 `tag` 中填写版本标签，例如 `v2.12.9`。完成后从该次运行的 **Artifacts → linux-amd64** 下载三种安装包和对应的 SHA256 校验文件。手动构建不会创建或修改 Release。
 
 ```bash
 # 更新构建资源

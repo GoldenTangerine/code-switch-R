@@ -1,5 +1,5 @@
-# @name: 手动构建 Linux 安装包
-# @Descripttion: 按需构建指定版本的 GTK3 安装包与校验文件并保存为运行产物。
+# @name: Linux 安装包构建
+# @Descripttion: 供标签发布和手动运行共用，生成 GTK3 安装包与校验文件。
 # @version: 1.0.0
 # @Author: sm
 # @Date: 2026-12-24 12:51:40
@@ -8,6 +8,11 @@
 name: Build Linux
 
 on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       tag:
@@ -38,7 +43,7 @@ jobs:
 
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
           persist-credentials: false
 
       - name: Resolve package version

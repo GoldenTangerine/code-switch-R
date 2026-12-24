@@ -8,9 +8,9 @@
 @FilePath: RELEASE_NOTES.md
 -->
 
-# Code Switch v2.12.9
+# Code Switch v2.12.10
 
-本版包含额度查询和自动保护更新。macOS 继续分别提供 Apple Silicon 和 Intel 安装包，Linux 沿用 GTK3。
+本版包含额度查询和自动保护更新，修复 macOS 打包时的架构校验错误。macOS 分别提供 Apple Silicon 和 Intel 安装包，Linux 提供 AppImage、DEB 和 RPM，支持随版本发布和单独手动构建。
 
 ### 余额和套餐查询
 

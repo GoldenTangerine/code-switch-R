@@ -7,7 +7,7 @@
 // @FilePath: version_service.go
 package main
 
-const AppVersion = "v2.12.9"
+const AppVersion = "v2.12.10"
 
 type VersionService struct {
 	version string
