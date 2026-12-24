@@ -1,0 +1,168 @@
+# @name: 手动构建 Linux 安装包
+# @Descripttion: 按需构建指定版本的 GTK3 安装包与校验文件并保存为运行产物。
+# @version: 1.0.0
+# @Author: sm
+# @Date: 2026-12-24 12:51:40
+# @LastEditTime: 2026-12-24 12:51:40
+# @FilePath: .github/workflows/linux.yml
+name: Build Linux
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '已有版本标签（如 v2.12.9），留空则构建所选分支'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: '1.25'
+  WAILS_VERSION: 'v3.0.0-beta.6'
+
+jobs:
+  build-linux:
+    name: Build Linux
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Validate optional tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ -n "$TAG" && ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Expected a version tag such as v2.12.9"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          persist-credentials: false
+
+      - name: Resolve package version
+        id: version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ -z "$TAG" ]]; then
+            TAG=$(awk -F '"' '/^const AppVersion = / {print $2; exit}' version_service.go)
+          fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || exit 1
+          VERSION=${TAG#v}
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          echo "Updating version to: $VERSION"
+          sed -i "s/const AppVersion = \"v[^\"]*\"/const AppVersion = \"v$VERSION\"/" version_service.go
+          sed -i "s/version: \"[^\"]*\" # The application version/version: \"$VERSION\" # The application version/" build/config.yml
+          echo "Updated version_service.go:"
+          grep "AppVersion" version_service.go
+          echo "Updated build/config.yml:"
+          grep 'version: "' build/config.yml | head -n 1
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Install Linux Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            pkg-config \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev
+
+      - name: Verify Linux GTK3 Packaging Configuration
+        run: |
+          grep -Fq -- '-tags production,gtk3' build/linux/Taskfile.yml
+          grep -Fq -- '-config ./build/linux/nfpm/nfpm-gtk3.yaml' build/linux/Taskfile.yml
+          grep -Fq -- '- libgtk-3-0' build/linux/nfpm/nfpm-gtk3.yaml
+          grep -Fq -- '- libwebkit2gtk-4.1-0' build/linux/nfpm/nfpm-gtk3.yaml
+
+      - name: Install Wails with GTK3
+        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+
+      - name: Install frontend dependencies
+        run: cd frontend && npm install
+
+      - name: Update build assets
+        run: wails3 task common:update:build-assets
+
+      # linux:build 通过 common:build:frontend 传递 production,gtk3 并生成绑定。
+      - name: Build Linux GTK3 Binary
+        run: wails3 task linux:build
+        env:
+          PRODUCTION: "true"
+
+      - name: Generate Desktop File
+        run: wails3 task linux:generate:dotdesktop
+
+      - name: Create GTK3 AppImage
+        run: wails3 task linux:create:appimage
+
+      - name: Rename AppImage
+        run: |
+          VERSION=${{ steps.version.outputs.VERSION }}
+          cd bin
+          echo "Files in bin/:"
+          ls -la
+          # linuxdeploy creates AppImage with lowercase name and arch suffix
+          for f in *-x86_64.AppImage *-aarch64.AppImage; do
+            if [ -f "$f" ]; then
+              mv "$f" "CodeSwitch-v${VERSION}.AppImage"
+              echo "Renamed $f -> CodeSwitch-v${VERSION}.AppImage"
+              break
+            fi
+          done
+          ls -la "CodeSwitch-v${VERSION}.AppImage"
+
+      - name: Set nfpm script permissions
+        run: |
+          chmod +x build/linux/nfpm/scripts/postinstall.sh
+          chmod +x build/linux/nfpm/scripts/postremove.sh
+
+      - name: Prepare GTK3 Package Version
+        run: |
+          VERSION=${{ steps.version.outputs.VERSION }}
+          sed -i "s/^version:.*/version: \"$VERSION\"/" build/linux/nfpm/nfpm.yaml
+          echo "Updated nfpm version to: $VERSION"
+
+      - name: Create GTK3 DEB Package
+        run: wails3 task linux:create:deb
+
+      - name: Create GTK3 RPM Package
+        run: wails3 task linux:create:rpm
+
+      - name: Verify GTK3 Linux Packages
+        run: |
+          test -f bin/CodeSwitch.deb
+          test -f bin/CodeSwitch.rpm
+
+      - name: Generate SHA256 Checksums
+        run: |
+          VERSION=${{ steps.version.outputs.VERSION }}
+          cd bin
+          sha256sum "CodeSwitch-v${VERSION}.AppImage" > "CodeSwitch-v${VERSION}.AppImage.sha256"
+          sha256sum CodeSwitch.deb > CodeSwitch.deb.sha256
+          sha256sum CodeSwitch.rpm > CodeSwitch.rpm.sha256
+          echo "SHA256 checksums:"
+          cat *.sha256
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: linux-amd64
+          if-no-files-found: error
+          path: |
+            bin/CodeSwitch-v${{ steps.version.outputs.VERSION }}.AppImage
+            bin/CodeSwitch-v${{ steps.version.outputs.VERSION }}.AppImage.sha256
+            bin/CodeSwitch.deb
+            bin/CodeSwitch.deb.sha256
+            bin/CodeSwitch.rpm
+            bin/CodeSwitch.rpm.sha256

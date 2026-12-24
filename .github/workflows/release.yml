@@ -1,5 +1,5 @@
 # @name: 多平台发布
-# @Descripttion: 推送版本标签后生成各平台安装包并发布。
+# @Descripttion: 推送版本标签后生成 macOS 和 Windows 安装包并发布。
 # @version: 1.0.0
 # @Author: sm
 # @Date: 2026-12-24 12:29:12
@@ -543,134 +543,9 @@ jobs:
             bin/updater-v${{ steps.version.outputs.VERSION }}.exe
             bin/updater-v${{ steps.version.outputs.VERSION }}.exe.sha256
 
-  build-linux:
-    name: Build Linux
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Update version from tag
-        id: version
-        run: |
-          VERSION=${GITHUB_REF#refs/tags/v}
-          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
-          echo "Updating version to: $VERSION"
-          sed -i "s/const AppVersion = \"v[^\"]*\"/const AppVersion = \"v$VERSION\"/" version_service.go
-          sed -i "s/version: \"[^\"]*\" # The application version/version: \"$VERSION\" # The application version/" build/config.yml
-          echo "Updated version_service.go:"
-          grep "AppVersion" version_service.go
-          echo "Updated build/config.yml:"
-          grep 'version: "' build/config.yml | head -n 1
-
-      - uses: actions/setup-go@v6
-        with:
-          go-version: ${{ env.GO_VERSION }}
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-          package-manager-cache: false
-
-      - name: Install Linux Build Dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            pkg-config \
-            libgtk-3-dev \
-            libwebkit2gtk-4.1-dev
-
-      - name: Verify Linux GTK3 Packaging Configuration
-        run: |
-          grep -Fq -- '-tags production,gtk3' build/linux/Taskfile.yml
-          grep -Fq -- '-config ./build/linux/nfpm/nfpm-gtk3.yaml' build/linux/Taskfile.yml
-          grep -Fq -- '- libgtk-3-0' build/linux/nfpm/nfpm-gtk3.yaml
-          grep -Fq -- '- libwebkit2gtk-4.1-0' build/linux/nfpm/nfpm-gtk3.yaml
-
-      - name: Install Wails with GTK3
-        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
-
-      - name: Install frontend dependencies
-        run: cd frontend && npm install
-
-      - name: Update build assets
-        run: wails3 task common:update:build-assets
-
-      # linux:build 通过 common:build:frontend 传递 production,gtk3 并生成绑定。
-      - name: Build Linux GTK3 Binary
-        run: wails3 task linux:build
-        env:
-          PRODUCTION: "true"
-
-      - name: Generate Desktop File
-        run: wails3 task linux:generate:dotdesktop
-
-      - name: Create GTK3 AppImage
-        run: wails3 task linux:create:appimage
-
-      - name: Rename AppImage
-        run: |
-          VERSION=${{ steps.version.outputs.VERSION }}
-          cd bin
-          echo "Files in bin/:"
-          ls -la
-          # linuxdeploy creates AppImage with lowercase name and arch suffix
-          for f in *-x86_64.AppImage *-aarch64.AppImage; do
-            if [ -f "$f" ]; then
-              mv "$f" "CodeSwitch-v${VERSION}.AppImage"
-              echo "Renamed $f -> CodeSwitch-v${VERSION}.AppImage"
-              break
-            fi
-          done
-          ls -la "CodeSwitch-v${VERSION}.AppImage"
-
-      - name: Set nfpm script permissions
-        run: |
-          chmod +x build/linux/nfpm/scripts/postinstall.sh
-          chmod +x build/linux/nfpm/scripts/postremove.sh
-
-      - name: Prepare GTK3 Package Version
-        run: |
-          VERSION=${GITHUB_REF#refs/tags/v}
-          sed -i "s/^version:.*/version: \"$VERSION\"/" build/linux/nfpm/nfpm.yaml
-          echo "Updated nfpm version to: $VERSION"
-
-      - name: Create GTK3 DEB Package
-        run: wails3 task linux:create:deb
-
-      - name: Create GTK3 RPM Package
-        run: wails3 task linux:create:rpm
-
-      - name: Verify GTK3 Linux Packages
-        run: |
-          test -f bin/CodeSwitch.deb
-          test -f bin/CodeSwitch.rpm
-
-      - name: Generate SHA256 Checksums
-        run: |
-          VERSION=${{ steps.version.outputs.VERSION }}
-          cd bin
-          sha256sum "CodeSwitch-v${VERSION}.AppImage" > "CodeSwitch-v${VERSION}.AppImage.sha256"
-          sha256sum CodeSwitch.deb > CodeSwitch.deb.sha256
-          sha256sum CodeSwitch.rpm > CodeSwitch.rpm.sha256
-          echo "SHA256 checksums:"
-          cat *.sha256
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v6
-        with:
-          name: linux-amd64
-          path: |
-            bin/CodeSwitch-v${{ steps.version.outputs.VERSION }}.AppImage
-            bin/CodeSwitch-v${{ steps.version.outputs.VERSION }}.AppImage.sha256
-            bin/CodeSwitch.deb
-            bin/CodeSwitch.deb.sha256
-            bin/CodeSwitch.rpm
-            bin/CodeSwitch.rpm.sha256
-
   create-release:
     name: Create Release
-    needs: [build-macos, build-windows, build-linux]
+    needs: [build-macos, build-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -701,14 +576,6 @@ jobs:
           cp artifacts/windows-amd64/CodeSwitch-v${VERSION}.exe.sha256 release-assets/
           cp artifacts/windows-amd64/updater-v${VERSION}.exe release-assets/
           cp artifacts/windows-amd64/updater-v${VERSION}.exe.sha256 release-assets/
-
-          # Linux
-          cp artifacts/linux-amd64/CodeSwitch-v${VERSION}.AppImage release-assets/
-          cp artifacts/linux-amd64/CodeSwitch-v${VERSION}.AppImage.sha256 release-assets/
-          cp artifacts/linux-amd64/CodeSwitch.deb release-assets/
-          cp artifacts/linux-amd64/CodeSwitch.deb.sha256 release-assets/
-          cp artifacts/linux-amd64/CodeSwitch.rpm release-assets/
-          cp artifacts/linux-amd64/CodeSwitch.rpm.sha256 release-assets/
 
           ls -lh release-assets/
       - name: Prepare release notes
@@ -824,9 +691,8 @@ jobs:
 
           # Read SHA256 checksums from existing .sha256 files
           WIN_SHA=$(cut -d' ' -f1 release-assets/CodeSwitch-${VERSION}.exe.sha256)
-          LINUX_SHA=$(cut -d' ' -f1 release-assets/CodeSwitch-${VERSION}.AppImage.sha256)
 
-          export VERSION BASE_URL WIN_SHA LINUX_SHA
+          export VERSION BASE_URL WIN_SHA
           python3 - <<'PY'
           import json
           import os
@@ -835,7 +701,6 @@ jobs:
           version = os.environ["VERSION"]
           base_url = os.environ["BASE_URL"]
           win_sha = os.environ["WIN_SHA"]
-          linux_sha = os.environ["LINUX_SHA"]
 
           def read_text(path: str) -> str:
             try:
@@ -866,11 +731,6 @@ jobs:
               "darwin-amd64": {
                 "name": f"CodeSwitch-{version}-macos-amd64.zip",
                 "url": f"{base_url}/CodeSwitch-{version}-macos-amd64.zip",
-              },
-              "linux": {
-                "name": f"CodeSwitch-{version}.AppImage",
-                "url": f"{base_url}/CodeSwitch-{version}.AppImage",
-                "sha256": linux_sha,
               },
             },
           }
@@ -907,39 +767,10 @@ jobs:
           | **Windows (更新)** | \`updater-v${VERSION}.exe\` | 静默更新辅助 |
           | **macOS (ARM)** | \`CodeSwitch-v${VERSION}-macos-arm64.zip\` | Apple Silicon |
           | **macOS (Intel)** | \`CodeSwitch-v${VERSION}-macos-amd64.zip\` | Intel 芯片 |
-          | **Linux (通用)** | \`CodeSwitch-v${VERSION}.AppImage\` | 跨发行版便携 |
-          | **Linux (Debian/Ubuntu)** | \`CodeSwitch.deb\` | apt 安装 |
-          | **Linux (RHEL/Fedora)** | \`CodeSwitch.rpm\` | dnf/yum 安装 |
-
-          ## Linux 安装
-
-          ### AppImage (推荐)
-          \`\`\`bash
-          chmod +x CodeSwitch-v${VERSION}.AppImage
-          ./CodeSwitch-v${VERSION}.AppImage
-          \`\`\`
-          如遇 FUSE 问题：\`./CodeSwitch-v${VERSION}.AppImage --appimage-extract-and-run\`
-
-          ### Debian/Ubuntu
-          \`\`\`bash
-          sudo dpkg -i CodeSwitch.deb
-          sudo apt-get install -f  # 安装依赖
-          \`\`\`
-
-          ### RHEL/Fedora
-          \`\`\`bash
-          sudo rpm -i CodeSwitch.rpm
-          # 或
-          sudo dnf install CodeSwitch.rpm
-          \`\`\`
 
           ## 文件校验
-          所有平台均提供 SHA256 校验文件（\`.sha256\`），下载后可验证完整性：
-          \`\`\`bash
-          # Linux/macOS
-          sha256sum -c CodeSwitch-v${VERSION}.AppImage.sha256
-
-          # Windows PowerShell
+          Windows 便携版和更新程序提供 SHA256 校验文件（\`.sha256\`）。可在 PowerShell 中计算哈希值，与对应文件中的值进行比较。
+          \`\`\`powershell
           Get-FileHash CodeSwitch-v${VERSION}.exe | Format-List
           \`\`\`
           EOF
