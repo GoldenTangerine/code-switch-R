@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+@name: 平台构建元数据
+@Descripttion: 定义应用平台打包与版本信息
+@version: 1.0.0
+@Author: sm
+@Date: 2026-09-07 12:43:38
+@LastEditTime: 2026-09-07 12:43:38
+@FilePath: build/ios/Info.dev.plist
+-->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 	<dict>

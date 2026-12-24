@@ -1,4 +1,11 @@
 # DO NOT EDIT - Generated automatically by `wails build`
+# @name: 平台构建元数据
+# @Descripttion: 定义应用平台打包与版本信息
+# @version: 1.0.0
+# @Author: sm
+# @Date: 2026-09-07 12:43:38
+# @LastEditTime: 2026-09-07 12:43:38
+# @FilePath: build/windows/nsis/wails_tools.nsh
 
 !include "x64.nsh"
 !include "WinVer.nsh"
