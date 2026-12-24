@@ -1236,6 +1236,8 @@ import {
   getProviderQuotaVisibleNote,
   isProviderQuotaBalanceItem,
   isProviderQuotaErrorItem,
+  mergeDuplicateKimiMonthlyQuotas,
+  sortProviderQuotaWindows,
 } from '../utils/providerQuotaCardDisplay'
 import { isDirectApplyBlockedForProvider } from '../utils/providerDirectApply'
 import { isHostedRouteActive } from '../utils/providerRoutingState'
@@ -1654,11 +1656,11 @@ const handleResetLevel = () => {
   emit('reset-level')
 }
 
-const progressQuotaItems = computed(() => (
-  props.viewModel.quotaDisplay.filter((item) => (
+const progressQuotaItems = computed(() => sortProviderQuotaWindows(
+  mergeDuplicateKimiMonthlyQuotas(props.viewModel.quotaDisplay.filter((item) => (
     !isProviderQuotaBalanceItem(item)
     && !isProviderQuotaErrorItem(item)
-  ))
+  ))),
 ))
 
 const hasEarlyProtection = computed(() => {
@@ -1674,7 +1676,7 @@ const visibleQuotaRows = computed(() => {
   // 折叠时保留最接近耗尽的两个窗口，避免隐藏已触发保护的周或月限额。
   const visible = items.length <= 2 || quotaExpanded.value
     ? items
-    : [...items].sort((a, b) => b.progressRatio - a.progressRatio).slice(0, 2)
+    : sortProviderQuotaWindows([...items].sort((a, b) => b.progressRatio - a.progressRatio).slice(0, 2))
   return visible.map((item) => ({ item, ...presentQuota(item, balanceQuotaNow.value) }))
 })
 

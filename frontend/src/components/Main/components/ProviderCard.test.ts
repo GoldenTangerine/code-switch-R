@@ -472,6 +472,45 @@ describe('ProviderCard display states', () => {
     }
   })
 
+  it.each([
+    { name: 'merges identical Kimi monthly quotas', codeRatio: 0.86, expanded: ['five_hour', 'weekly', 'kimi_month_total'], collapsed: ['weekly', 'kimi_month_total'] },
+    { name: 'keeps distinct Kimi monthly quotas', codeRatio: 0.44, expanded: ['five_hour', 'weekly', 'kimi_month_total', 'kimi_month_code'], collapsed: ['weekly', 'kimi_month_total'] },
+  ])('$name and orders windows by period', async ({ codeRatio, expanded, collapsed }) => {
+    const root = document.createElement('div')
+    const queriedAt = Date.now()
+    const ratios = { kimi_month_code: codeRatio, kimi_month_total: 0.86, weekly: 0.9, five_hour: 0.03 }
+    const quotaDisplay = Object.entries(ratios).map(([key, progressRatio]) => ({
+      key,
+      label: key,
+      used: progressRatio * 100,
+      total: 100,
+      progressRatio,
+      countdownLabel: '1h',
+      nextReset: new Date(queriedAt + 3_600_000),
+      queriedAt,
+      valueMode: 'count' as const,
+    }))
+    const app = createApp(ProviderCard, {
+      viewModel: baseViewModel({ quotaDisplay }),
+      activeTab: 'claude',
+      activeProxyState: false,
+      forcedPrioritySaving: false,
+      resolvedTheme: 'dark',
+      formatBlacklistCountdown: String,
+    })
+    app.use(createTestI18n())
+    app.mount(root)
+    const labels = () => Array.from(root.querySelectorAll('.quota-badge')).map((el) => el.textContent)
+    try {
+      expect(labels()).toEqual(collapsed)
+      root.querySelector<HTMLButtonElement>('.quota-expand')!.click()
+      await nextTick()
+      expect(labels()).toEqual(expanded)
+    } finally {
+      app.unmount()
+    }
+  })
+
   it('shows usage on an unlimited key and distinguishes exhausted wallets from failures', async () => {
     const item = {
       key: 'key_limit', label: 'OpenRouter Key', used: 12.34, total: 0, progressRatio: 0,

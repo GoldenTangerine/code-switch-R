@@ -8,6 +8,7 @@
  * @FilePath: frontend/src/components/Main/utils/providerQuotaCardDisplay.ts
  */
 import type { ProviderQuotaDisplayItem, TranslateFn } from '../types'
+import { formatQuotaUsagePercent } from './providerQuotaDisplay'
 
 const isFiniteNumber = (value: unknown): value is number => (
   typeof value === 'number' && Number.isFinite(value)
@@ -26,6 +27,33 @@ export const hasProviderQuotaTrackedUsage = (
 )
 
 const usageWindowKeys = new Set(['key_limit', 'five_hour', 'weekly', 'monthly'])
+
+const quotaWindowOrder = [
+  'five_hour', 'daily', 'weekly', 'seven_day', 'monthly', 'kimi_month_total', 'kimi_month_code', 'total',
+]
+
+const quotaWindowRank = (key: string) => {
+  const index = quotaWindowOrder.indexOf(key)
+  return index === -1 ? quotaWindowOrder.length : index
+}
+
+/** 按周期从短到长排列，未知窗口保持原有相对顺序并排在最后。 */
+export const sortProviderQuotaWindows = <T extends Pick<ProviderQuotaDisplayItem, 'key'>>(items: T[]) => (
+  [...items].sort((a, b) => quotaWindowRank(a.key) - quotaWindowRank(b.key))
+)
+
+/** Kimi 月总额度与月编程额度的用量和重置时间都一致时，只保留月总额度。 */
+export const mergeDuplicateKimiMonthlyQuotas = <
+  T extends Pick<ProviderQuotaDisplayItem, 'key' | 'progressRatio' | 'nextReset'>,
+>(items: T[]) => {
+  const total = items.find((item) => item.key === 'kimi_month_total')
+  if (!total) return items
+  return items.filter((item) => (
+    item.key !== 'kimi_month_code'
+    || formatQuotaUsagePercent(item) !== formatQuotaUsagePercent(total)
+    || item.nextReset?.getTime() !== total.nextReset?.getTime()
+  ))
+}
 
 export const isProviderQuotaBalanceItem = (
   item: Pick<ProviderQuotaDisplayItem, 'key' | 'valueMode' | 'nextReset' | 'queriedAt' | 'invalidMessage' | 'total' | 'used' | 'unlimited' | 'isWallet'>,

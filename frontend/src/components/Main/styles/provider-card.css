@@ -481,6 +481,11 @@
 .card-site {
   display: inline-flex;
   align-items: center;
+  width: auto;
+  height: auto;
+  padding: 0;
+  background: transparent;
+  line-height: 1.4;
   min-width: 0;
   max-width: min(100%, 18rem);
   overflow: hidden;
@@ -666,6 +671,8 @@
 .card-blacklist-trigger {
   display: inline-flex;
   align-items: center;
+  width: auto;
+  height: auto;
   min-height: 24px;
   padding: 3px 7px;
   border: 1px solid rgba(239, 68, 68, 0.22);
@@ -937,16 +944,38 @@
 }
 
 .quota-expand {
-  color: var(--provider-muted-color);
-  font-size: 0.68rem;
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: 22px;
+  flex-shrink: 0;
+  padding: 0 8px;
+  border: 1px solid var(--provider-btn-border);
+  border-radius: 7px;
+  background: var(--provider-btn-bg);
+  color: var(--provider-btn-text);
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    color 180ms ease;
 }
 
 .quota-expand:hover,
 .quota-expand:focus-visible {
-  color: var(--provider-title-color);
-  text-decoration: underline;
+  border-color: var(--provider-btn-hover-border);
+  background: var(--provider-btn-hover-bg);
+  color: var(--provider-btn-hover-text);
+}
+
+.quota-expand:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--provider-card-border-active) 82%, transparent);
+  outline-offset: 2px;
 }
 
 .card-quota-item {
@@ -1266,6 +1295,7 @@
   width: 22px;
   height: 22px;
   flex-shrink: 0;
+  padding: 0;
   border-radius: 7px;
   border: 1px solid var(--provider-btn-border);
   background: var(--provider-btn-bg);
@@ -1605,6 +1635,8 @@
 
 .provider-concurrency-pill {
   box-sizing: border-box;
+  justify-content: center;
+  width: auto;
   height: 20px;
   min-height: 20px;
   padding: 0 8px;
@@ -2138,6 +2170,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: auto;
   min-height: 30px;
   padding: 0 12px;
   border-radius: 10px;
@@ -2440,7 +2473,11 @@
 }
 
 .quota-auto-button {
+  width: auto;
+  height: auto;
   min-height: 28px;
+  line-height: 1;
+  white-space: nowrap;
   padding: 4px 9px;
   border: 1px solid rgba(245, 158, 11, 0.28);
   border-radius: 6px;
