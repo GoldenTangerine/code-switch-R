@@ -8,9 +8,9 @@
 @FilePath: RELEASE_NOTES.md
 -->
 
-# Code Switch v2.12.8
+# Code Switch v2.12.9
 
-修复 v2.12.7 打包时额度刷新间隔的类型错误。本版包含以下额度查询与自动保护更新。
+本版包含额度查询和自动保护更新。macOS 继续分别提供 Apple Silicon 和 Intel 安装包，Linux 沿用 GTK3。
 
 ### 余额和套餐查询
 

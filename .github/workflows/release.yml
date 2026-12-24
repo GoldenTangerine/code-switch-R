@@ -1,3 +1,10 @@
+# @name: 多平台发布
+# @Descripttion: 推送版本标签后生成各平台安装包并发布。
+# @version: 1.0.0
+# @Author: sm
+# @Date: 2026-12-24 12:29:12
+# @LastEditTime: 2026-12-24 12:29:12
+# @FilePath: .github/workflows/release.yml
 name: Release
 
 on:
@@ -16,9 +23,6 @@ jobs:
   build-macos:
     name: Build macOS
     runs-on: macos-latest
-    strategy:
-      matrix:
-        arch: [arm64, amd64]
     steps:
       - uses: actions/checkout@v6
 
@@ -72,36 +76,29 @@ jobs:
       - name: Generate bindings
         run: wails3 task common:generate:bindings
 
-      - name: Build macOS ${{ matrix.arch }}
-        run: env ARCH=${{ matrix.arch }} wails3 task package
+      - name: Build and archive both macOS architectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          for arch in arm64 amd64; do
+            env ARCH="$arch" wails3 task package
+            target="$arch"
+            if [[ "$arch" == amd64 ]]; then target=x86_64; fi
+            lipo -verify_arch "$target" bin/CodeSwitch.app/Contents/MacOS/CodeSwitch
+            ditto -c -k --sequesterRsrc --keepParent bin/CodeSwitch.app "bin/CodeSwitch-v${{ steps.version.outputs.VERSION }}-macos-$arch.zip"
+          done
 
       - name: Test macOS 27 tray click patch
         run: go test -modfile=.cache/codeswitch-wails-macos27.mod github.com/wailsapp/wails/v3/pkg/application -run '^TestCoerceStatusItemEventType_MacOS27Regression$'
-
-      - name: Find app bundle
-        id: find-app
-        run: |
-          if [ -d "bin/codeswitch.app" ]; then
-            echo "app_path=bin/codeswitch.app" >> $GITHUB_OUTPUT
-          elif [ -d "bin/CodeSwitch.app" ]; then
-            echo "app_path=bin/CodeSwitch.app" >> $GITHUB_OUTPUT
-          else
-            echo "App bundle not found" >&2
-            exit 1
-          fi
-
-      - name: Archive macOS app
-        run: |
-          cd bin
-          ditto -c -k --sequesterRsrc --keepParent "$(basename ${{ steps.find-app.outputs.app_path }})" CodeSwitch-v${{ steps.version.outputs.VERSION }}-macos-${{ matrix.arch }}.zip
 
       - name: Upload artifact
         id: upload_macos_artifact
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
-          name: macos-${{ matrix.arch }}
-          path: bin/CodeSwitch-v${{ steps.version.outputs.VERSION }}-macos-${{ matrix.arch }}.zip
+          name: macos
+          path: bin/CodeSwitch-v${{ steps.version.outputs.VERSION }}-macos-*.zip
+          if-no-files-found: error
 
       - name: Wait before retrying artifact upload
         if: steps.upload_macos_artifact.outcome == 'failure'
@@ -113,8 +110,9 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
-          name: macos-${{ matrix.arch }}
-          path: bin/CodeSwitch-v${{ steps.version.outputs.VERSION }}-macos-${{ matrix.arch }}.zip
+          name: macos
+          path: bin/CodeSwitch-v${{ steps.version.outputs.VERSION }}-macos-*.zip
+          if-no-files-found: error
           overwrite: true
 
       - name: Wait before final artifact upload
@@ -125,8 +123,9 @@ jobs:
         if: steps.upload_macos_artifact.outcome == 'failure' && steps.retry_upload_macos_artifact.outcome == 'failure'
         uses: actions/upload-artifact@v6
         with:
-          name: macos-${{ matrix.arch }}
-          path: bin/CodeSwitch-v${{ steps.version.outputs.VERSION }}-macos-${{ matrix.arch }}.zip
+          name: macos
+          path: bin/CodeSwitch-v${{ steps.version.outputs.VERSION }}-macos-*.zip
+          if-no-files-found: error
           overwrite: true
 
   build-windows:
@@ -597,9 +596,7 @@ jobs:
       - name: Update build assets
         run: wails3 task common:update:build-assets
 
-      - name: Generate bindings
-        run: wails3 task common:generate:bindings
-
+      # linux:build 通过 common:build:frontend 传递 production,gtk3 并生成绑定。
       - name: Build Linux GTK3 Binary
         run: wails3 task linux:build
         env:
@@ -695,8 +692,8 @@ jobs:
           mkdir -p release-assets
 
           # macOS
-          cp artifacts/macos-arm64/CodeSwitch-v${VERSION}-macos-arm64.zip release-assets/
-          cp artifacts/macos-amd64/CodeSwitch-v${VERSION}-macos-amd64.zip release-assets/
+          cp artifacts/macos/CodeSwitch-v${VERSION}-macos-arm64.zip release-assets/
+          cp artifacts/macos/CodeSwitch-v${VERSION}-macos-amd64.zip release-assets/
 
           # Windows
           cp artifacts/windows-amd64/CodeSwitch-v${VERSION}-amd64-installer.exe release-assets/
